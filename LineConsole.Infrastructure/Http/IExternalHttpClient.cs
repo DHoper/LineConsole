@@ -36,4 +36,7 @@ public interface IExternalHttpClient
     /// 發送 POST 請求但不預期任何回傳資料（例如設定成功）
     /// </summary>
     Task PostAsync(string url, object data, Dictionary<string, string>? headers = null, CancellationToken cancellationToken = default);
+
+    /// <summary>任何 HTTP 方法的 JSON 請求；不管成功失敗都回傳狀態碼與內容（不丟例外），由呼叫端判斷</summary>
+    Task<(int StatusCode, string Body)> SendRawAsync(HttpMethod method, string url, object? data, Dictionary<string, string>? headers = null, CancellationToken cancellationToken = default);
 }

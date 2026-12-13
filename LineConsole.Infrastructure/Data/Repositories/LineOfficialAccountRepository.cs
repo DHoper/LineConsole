@@ -42,52 +42,65 @@ public class LineOfficialAccountRepository : ILineOfficialAccountRepository
         return secret is null ? null : _protector.Unprotect(secret);
     }
 
-    public async Task<string?> FindAccessTokenForOwnerAsync(Guid lineOfficialAccountId, string identityUserId, CancellationToken ct = default)
+    public async Task<AccountMembership?> FindMembershipAsync(Guid lineOfficialAccountId, string identityUserId, CancellationToken ct = default)
     {
-        var token = await Owned(lineOfficialAccountId, identityUserId)
-            .Select(x => x.ChannelAccessToken)
+        var row = await (
+                from a in _db.LineOfficialAccounts
+                join m in _db.WorkspaceMembers on a.WorkspaceId equals m.WorkspaceId
+                join p in _db.UserProfiles on m.UserProfileId equals p.Id
+                where a.Id == lineOfficialAccountId && p.IdentityUserId == identityUserId
+                select new { a.WorkspaceId, m.Role, m.UserProfileId })
+            .AsNoTracking()
             .FirstOrDefaultAsync(ct);
-        return token is null ? null : _protector.Unprotect(token);
+        return row is null ? null : new AccountMembership(lineOfficialAccountId, row.WorkspaceId, row.Role, row.UserProfileId);
     }
 
-    public async Task<LineOfficialAccount?> FindOwnedAsync(Guid lineOfficialAccountId, string identityUserId, CancellationToken ct = default)
+    public async Task<LineOfficialAccount?> FindAsync(Guid lineOfficialAccountId, CancellationToken ct = default)
     {
-        var entity = await Owned(lineOfficialAccountId, identityUserId).AsNoTracking().FirstOrDefaultAsync(ct);
+        var entity = await _db.LineOfficialAccounts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == lineOfficialAccountId, ct);
         return entity is null ? null : ToDomain(entity);
     }
 
-    public async Task<List<LineOfficialAccount>> ListByIdentityUserAsync(string identityUserId, CancellationToken ct = default)
+    public async Task<List<LineOfficialAccount>> ListByWorkspaceAsync(Guid workspaceId, CancellationToken ct = default)
     {
         var entities = await _db.LineOfficialAccounts
             .AsNoTracking()
-            .Where(x => x.UserProfile!.IdentityUserId == identityUserId)
+            .Where(x => x.WorkspaceId == workspaceId)
             .OrderBy(x => x.CreatedAt)
             .ToListAsync(ct);
         return entities.Select(ToDomain).ToList();
     }
 
-    public async Task<List<LineOfficialAccount>> FindByUserProfileIdAsync(Guid userProfileId, CancellationToken ct = default)
-    {
-        var entities = await _db.LineOfficialAccounts
-            .AsNoTracking()
-            .Where(x => x.UserProfileId == userProfileId)
-            .OrderBy(x => x.CreatedAt)
-            .ToListAsync(ct);
-        return entities.Select(ToDomain).ToList();
-    }
+    public Task<int> CountByWorkspaceAsync(Guid workspaceId, CancellationToken ct = default) =>
+        _db.LineOfficialAccounts.CountAsync(x => x.WorkspaceId == workspaceId, ct);
 
-    public Task<bool> ExistsChannelAsync(Guid userProfileId, string channelId, CancellationToken ct = default) =>
-        _db.LineOfficialAccounts.AnyAsync(x => x.UserProfileId == userProfileId && x.ChannelId == channelId, ct);
+    public Task<bool> ExistsChannelAsync(string channelId, CancellationToken ct = default) =>
+        _db.LineOfficialAccounts.AnyAsync(x => x.ChannelId == channelId, ct);
+
+    public async Task UpdateWebhookStatusAsync(Guid lineOfficialAccountId, WebhookSetupStatus status, string? message, DateTime checkedAt, CancellationToken ct = default)
+    {
+        var entity = await _db.LineOfficialAccounts.FirstOrDefaultAsync(x => x.Id == lineOfficialAccountId, ct);
+        if (entity is null) return;
+        entity.WebhookStatus = status;
+        entity.WebhookMessage = message is { Length: > 500 } ? message[..500] : message;
+        entity.WebhookCheckedAt = checkedAt;
+        entity.UpdatedAt = checkedAt;
+        await _db.SaveChangesAsync(ct);
+    }
 
     public async Task AddAsync(LineOfficialAccount account, CancellationToken ct = default)
     {
         _db.LineOfficialAccounts.Add(new LineOfficialAccountEntity
         {
             Id = account.Id,
+            WorkspaceId = account.WorkspaceId,
             UserProfileId = account.UserProfileId,
             ChannelId = account.ChannelId,
             ChannelName = account.ChannelName,
             BasicId = account.BasicId,
+            WebhookStatus = account.WebhookStatus,
+            WebhookMessage = account.WebhookMessage,
+            WebhookCheckedAt = account.WebhookCheckedAt,
             ChannelSecret = _protector.Protect(account.ChannelSecret),
             ChannelAccessToken = _protector.Protect(account.ChannelAccessToken),
             CreatedAt = account.CreatedAt,
@@ -108,17 +121,16 @@ public class LineOfficialAccountRepository : ILineOfficialAccountRepository
         _db.RichMenus.RemoveRange(_db.RichMenus.Where(m => m.LineOfficialAccountId == lineOfficialAccountId));
         _db.LineFriends.RemoveRange(_db.LineFriends.Where(f => f.AccountId == lineOfficialAccountId));
         _db.LineWebhookEvents.RemoveRange(_db.LineWebhookEvents.Where(e => e.AccountId == lineOfficialAccountId));
+        _db.BackgroundJobs.RemoveRange(_db.BackgroundJobs.Where(j => j.AccountId == lineOfficialAccountId));
         _db.LineOfficialAccounts.RemoveRange(_db.LineOfficialAccounts.Where(a => a.Id == lineOfficialAccountId));
         await _db.SaveChangesAsync(ct);
     }
-
-    private IQueryable<LineOfficialAccountEntity> Owned(Guid id, string identityUserId) =>
-        _db.LineOfficialAccounts.Where(x => x.Id == id && x.UserProfile!.IdentityUserId == identityUserId);
 
     private LineOfficialAccount ToDomain(LineOfficialAccountEntity e)
     {
         var account = LineOfficialAccount.Load(
             id: e.Id,
+            workspaceId: e.WorkspaceId,
             userProfileId: e.UserProfileId,
             channelId: e.ChannelId,
             channelSecret: _protector.Unprotect(e.ChannelSecret),
@@ -127,6 +139,9 @@ public class LineOfficialAccountRepository : ILineOfficialAccountRepository
             createdAt: e.CreatedAt,
             updatedAt: e.UpdatedAt);
         account.BasicId = e.BasicId;
+        account.WebhookStatus = e.WebhookStatus;
+        account.WebhookMessage = e.WebhookMessage;
+        account.WebhookCheckedAt = e.WebhookCheckedAt;
         return account;
     }
 }

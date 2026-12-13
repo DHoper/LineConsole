@@ -16,7 +16,7 @@ public sealed class DemoModeTests : IClassFixture<DemoModeTests.DemoApp>
 
     public DemoModeTests(DemoApp app)
     {
-        _client = app.CreateClient();
+        _client = app.CreateApiClient();
     }
 
     public sealed class DemoApp : WebApplicationFactory<Program>
@@ -42,6 +42,14 @@ public sealed class DemoModeTests : IClassFixture<DemoModeTests.DemoApp>
         return req;
     }
 
+    /// <summary>目前工作區的官方帳號</summary>
+    private async Task<List<JsonElement>> AccountsAsync(string token)
+    {
+        var res = await _client.SendAsync(Get("/api/accounts", token), Ct);
+        res.EnsureSuccessStatusCode();
+        return (await res.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("data").EnumerateArray().ToList();
+    }
+
     [Fact]
     public async Task 系統資訊_告訴前端這是展示模式和展示帳號()
     {
@@ -56,7 +64,11 @@ public sealed class DemoModeTests : IClassFixture<DemoModeTests.DemoApp>
     {
         var login = await LoginAsync("demo@lineconsole.dev", "Demo1234");
         var token = login.GetProperty("token").GetString()!;
-        var accounts = login.GetProperty("user").GetProperty("lineAccounts").EnumerateArray().ToList();
+        var workspaces = login.GetProperty("user").GetProperty("workspaces").EnumerateArray().ToList();
+        Assert.Equal("LineConsole 示範店家", Assert.Single(workspaces).GetProperty("name").GetString());
+        Assert.Equal("Owner", workspaces[0].GetProperty("role").GetString());
+
+        var accounts = await AccountsAsync(token);
         Assert.Equal(2, accounts.Count);
 
         var cafe = accounts.Single(a => a.GetProperty("channelName").GetString() == "LineConsole 咖啡館").GetProperty("id").GetString();
@@ -75,18 +87,18 @@ public sealed class DemoModeTests : IClassFixture<DemoModeTests.DemoApp>
     public async Task 新註冊的使用者_拿不到展示帳號的官方帳號()
     {
         var demo = await LoginAsync("demo@lineconsole.dev", "Demo1234");
-        var demoAccountId = demo.GetProperty("user").GetProperty("lineAccounts")[0].GetProperty("id").GetString();
+        var demoAccountId = (await AccountsAsync(demo.GetProperty("token").GetString()!))[0].GetProperty("id").GetString();
 
         var email = $"mallory-{Guid.NewGuid():N}@example.com";
         var register = await _client.PostAsJsonAsync("/api/auth/register", new
         {
             email,
             password = "Passw0rd",
-            displayName = "Mallory",
-            lineAccount = new { channelName = "Mallory 的店", channelId = "999", channelSecret = "s", channelAccessToken = "mallory-token" }
+            displayName = "Mallory"
         }, Ct);
         register.EnsureSuccessStatusCode();
         var mallory = await LoginAsync(email, "Passw0rd");
+        Assert.Empty(await AccountsAsync(mallory.GetProperty("token").GetString()!));   // 自己的新工作區是空的
 
         var res = await _client.SendAsync(Get($"/api/accounts/{demoAccountId}/richmenu/list", mallory.GetProperty("token").GetString()!), Ct);
         Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);

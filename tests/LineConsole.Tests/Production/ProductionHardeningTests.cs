@@ -42,7 +42,7 @@ public sealed class ProductionHardeningTests
     public async Task 健康檢查_活著與資料庫都正常()
     {
         await using var app = new App();
-        var client = app.CreateClient();
+        var client = app.CreateApiClient();
 
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/healthz", Ct)).StatusCode);
         var ready = await client.GetAsync("/readyz", Ct);
@@ -54,7 +54,7 @@ public sealed class ProductionHardeningTests
     public async Task 設了驗證標頭_沒經過CloudFront的請求一律拒絕_健康檢查例外()
     {
         await using var app = new App(("LineConsole:Edge:OriginSecret", Secret));
-        var client = app.CreateClient();
+        var client = app.CreateApiClient();
 
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/system/info", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/", Ct)).StatusCode);
@@ -72,7 +72,7 @@ public sealed class ProductionHardeningTests
     public async Task 登入限流_同一個訪客超過次數回429_不同訪客各自計算()
     {
         await using var app = new App(("LineConsole:Edge:OriginSecret", Secret), ("LineConsole:RateLimit:AuthPerMinute", "3"));
-        var client = app.CreateClient();
+        var client = app.CreateApiClient();
         var body = new { email = "nobody@example.com", password = "wrong-password1" };
 
         for (var i = 0; i < 3; i++)
@@ -94,7 +94,7 @@ public sealed class ProductionHardeningTests
     public async Task 回應帶有基本安全標頭()
     {
         await using var app = new App();
-        var res = await app.CreateClient().GetAsync("/api/system/info", Ct);
+        var res = await app.CreateApiClient().GetAsync("/api/system/info", Ct);
 
         Assert.Equal("nosniff", res.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal("DENY", res.Headers.GetValues("X-Frame-Options").Single());
@@ -115,7 +115,7 @@ public sealed class ProductionHardeningTests
     public async Task 沒有CloudFront訪客位址時_用XForwardedFor最後一個IP_前面偽造的不算()
     {
         await using var app = new App(("LineConsole:Edge:OriginSecret", Secret), ("LineConsole:RateLimit:AuthPerMinute", "1"));
-        var client = app.CreateClient();
+        var client = app.CreateApiClient();
         var body = new { email = "nobody@example.com", password = "wrong-password1" };
 
         HttpRequestMessage Req(string xff)
@@ -145,7 +145,7 @@ public sealed class ProductionHardeningTests
     public void 正式模式沒有PostgreSQL連線字串_啟動就失敗()
     {
         using var app = new App(("LineConsole:Mode", "Live"), ("ConnectionStrings:DefaultConnection", ""), ("Jwt:Key", new string('k', 48)));
-        var ex = Assert.ThrowsAny<Exception>(() => app.CreateClient());
+        var ex = Assert.ThrowsAny<Exception>(() => app.CreateApiClient());
         Assert.Contains("PostgreSQL", ex.ToString());
     }
 }

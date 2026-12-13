@@ -2,6 +2,7 @@ import {
     Bot,
     Building2,
     FileText,
+    History,
     Home,
     Layout,
     type LucideIcon,
@@ -10,8 +11,11 @@ import {
     Puzzle,
     Send,
     Tags,
+    UserCog,
     Users,
 } from 'lucide-react';
+
+import type { WorkspaceRole } from '@/features/auth/types';
 
 export interface MenuItem {
     label: string;
@@ -22,6 +26,8 @@ export interface MenuItem {
     planned?: boolean;
     /** 規劃中的項目，滑過去顯示的說明 */
     note?: string;
+    /** 角色至少要這個才顯示 */
+    minRole?: WorkspaceRole;
 }
 
 /** 已完成的功能 */
@@ -30,6 +36,12 @@ export const mainMenu: MenuItem[] = [
     { label: '圖文選單', path: '/rich-menu', icon: Layout },
     { label: '好友管理', path: '/friends', icon: Users },
     { label: '官方帳號', path: '/accounts', icon: Building2 },
+];
+
+/** 店家設定 */
+export const settingsMenu: MenuItem[] = [
+    { label: '團隊成員', path: '/team', icon: UserCog },
+    { label: '操作紀錄', path: '/audit-logs', icon: History, minRole: 'Admin' },
 ];
 
 /** 規劃中的功能（產品藍圖） */

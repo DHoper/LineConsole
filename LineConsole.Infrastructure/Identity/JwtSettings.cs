@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Configuration;
 
@@ -16,7 +16,11 @@ public sealed class JwtSettings
     public required byte[] Key { get; init; }
     public required string Issuer { get; init; }
     public required string Audience { get; init; }
-    public TimeSpan Lifetime { get; init; } = TimeSpan.FromHours(2);
+    /// <summary>
+    /// 登入憑證多久過期（Jwt:LifetimeHours，預設 7 天）。瀏覽器用的 Cookie 剩不到一半時間會自動換新，
+    /// 所以常用的人不會被登出；改密碼、按「登出所有裝置」會讓舊憑證立刻失效（安全戳記）。
+    /// </summary>
+    public TimeSpan Lifetime { get; init; } = TimeSpan.FromDays(7);
 
     /// <summary>沒有設定金鑰、自動產生的暫時金鑰（重開程式後舊的 token 會失效）</summary>
     public bool IsEphemeral { get; init; }
@@ -51,6 +55,7 @@ public sealed class JwtSettings
             Key = key,
             Issuer = section["Issuer"] ?? "LineConsole",
             Audience = section["Audience"] ?? "LineConsoleUsers",
+            Lifetime = TimeSpan.FromHours(Math.Clamp(section.GetValue("LifetimeHours", 24 * 7.0), 0.1, 24 * 30)),
             IsEphemeral = ephemeral
         };
     }

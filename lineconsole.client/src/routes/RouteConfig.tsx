@@ -11,15 +11,28 @@ const FriendsPage = lazy(() => import('@/features/friends/pages/FriendsPage'));
 const RichMenuList = lazy(() => import('@/features/richMenu/pages/RichMenuListPage'));
 const LoginPage = lazy(() => import('@/features/auth/pages/LoginPage'));
 const RegisterPage = lazy(() => import('@/features/auth/pages/RegisterPage'));
+const VerifyEmailPage = lazy(() => import('@/features/auth/pages/VerifyEmailPage'));
+const ForgotPasswordPage = lazy(() => import('@/features/auth/pages/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('@/features/auth/pages/ResetPasswordPage'));
+const AccountSettingsPage = lazy(() => import('@/features/auth/pages/AccountSettingsPage'));
+const AcceptInvitePage = lazy(() => import('@/features/workspace/pages/AcceptInvitePage'));
+const TeamPage = lazy(() => import('@/features/workspace/pages/TeamPage'));
+const AuditLogPage = lazy(() => import('@/features/workspace/pages/AuditLogPage'));
+const DemoEmailsPage = lazy(() => import('@/features/system/pages/DemoEmailsPage'));
 
 /**
  * 應用程式所有路由（React Router）。
  * 只有已完成的功能有路由；規劃中的功能只出現在左側選單，不做空頁面。
  */
 export const routes: RouteObject[] = [
-    // 公開路由：登入與註冊
+    // 公開路由：登入、註冊、信裡的連結（驗證 Email、重設密碼、邀請）
     { path: '/auth/login', element: <LoginPage /> },
     { path: '/auth/register', element: <RegisterPage /> },
+    { path: '/auth/forgot-password', element: <ForgotPasswordPage /> },
+    { path: '/verify-email', element: <VerifyEmailPage /> },
+    { path: '/reset-password', element: <ResetPasswordPage /> },
+    { path: '/invite/:token', element: <AcceptInvitePage /> },
+    { path: '/demo/emails', element: <DemoEmailsPage /> },
 
     // 需要登入
     {
@@ -34,6 +47,9 @@ export const routes: RouteObject[] = [
                     { path: 'rich-menu', element: <RichMenuList /> },
                     { path: 'friends', element: <FriendsPage /> },
                     { path: 'accounts', element: <AccountsPage /> },
+                    { path: 'team', element: <TeamPage /> },
+                    { path: 'audit-logs', element: <AuditLogPage /> },
+                    { path: 'settings/account', element: <AccountSettingsPage /> },
                     { path: '*', element: <Navigate to="/dashboard" replace /> },
                 ],
             },

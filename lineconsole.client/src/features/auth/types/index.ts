@@ -1,41 +1,59 @@
-/** 註冊請求資料 */
+export type WorkspaceRole = 'Owner' | 'Admin' | 'Member';
+
+export const roleNames: Record<WorkspaceRole, string> = {
+    Owner: '擁有者',
+    Admin: '管理員',
+    Member: '成員',
+};
+
+const roleRank: Record<WorkspaceRole, number> = { Member: 1, Admin: 2, Owner: 3 };
+
+/** 角色至少是 required（擁有者 > 管理員 > 成員） */
+export const atLeast = (role: WorkspaceRole | undefined, required: WorkspaceRole) =>
+    !!role && roleRank[role] >= roleRank[required];
+
+/** 註冊 */
 export interface RegisterInput {
-  email: string;                          // 使用者登入 Email
-  password: string;                       // 原始密碼
-  displayName?: string;                   // 顯示名稱（可選）
-  lineAccount?: LineOfficialAccountCreateModel; // 綁定的 LINE 官方帳號資訊（可選）
+    email: string;
+    password: string;
+    displayName?: string;
+    /** 店家名稱；沒填就用「顯示名稱的店」 */
+    workspaceName?: string;
+    /** 從邀請連結註冊時帶的邀請碼：直接加入那個店家 */
+    invitationToken?: string;
 }
 
-/** 登入請求資料 */
+export interface RegisterResult {
+    userId: string;
+    /** 要先到信箱點驗證連結才能登入 */
+    emailConfirmationRequired: boolean;
+}
+
 export interface LoginInput {
-  email: string;      // 使用者登入 Email
-  password: string;   // 原始密碼
+    email: string;
+    password: string;
 }
 
-/** LINE 官方帳號建立所需資料 */
-export interface LineOfficialAccountCreateModel {
-  channelName: string;             // LINE 官方帳號名稱
-  channelId: string;               // LINE Channel ID
-  channelSecret: string;           // Channel Secret
-  channelAccessToken: string;      // Channel Access Token
+export interface WorkspaceMembership {
+    id: string;
+    name: string;
+    role: WorkspaceRole;
 }
 
-/** 登入結果：包含 JWT Token 與使用者資訊 */
+/** 目前登入的人 */
+export interface CurrentUser {
+    userId: string;
+    email: string;
+    displayName: string;
+    /** 平台角色：User 或 Admin（平台管理員） */
+    role: string;
+    emailConfirmed: boolean;
+    workspaces: WorkspaceMembership[];
+}
+
+/** 登入結果（登入憑證在 httpOnly Cookie；回應裡的 token 給 API 工具用，網頁不存） */
 export interface LoginResult {
-  token: string;        // JWT 權杖
-  expiresAt: number;    // 過期時間
-  user: UserLoginInfo;  // 登入使用者資料
-}
-
-/** 登入後取得的使用者資訊 */
-export interface UserLoginInfo {
-  userId: string;       // Identity 使用者 ID
-  email: string;        // 使用者 Email
-  displayName?: string; // 顯示名稱（可選）
-  role: string;         // 使用者角色
-  lineAccounts: {
-    id: string;             // LINE 官方帳號 ID
-    channelId: string;      // Channel ID
-    channelName: string;    // Channel 名稱
-  }[];
+    token: string;
+    expiresAt: number;
+    user: CurrentUser;
 }

@@ -29,7 +29,7 @@ public sealed class AccountAndScheduleFlowTests : IClassFixture<AccountAndSchedu
     public AccountAndScheduleFlowTests(App app)
     {
         _app = app;
-        _client = app.CreateClient();
+        _client = app.CreateApiClient();
     }
 
     private async Task<string> NewUserAsync()

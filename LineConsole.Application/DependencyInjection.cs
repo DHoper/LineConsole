@@ -1,4 +1,5 @@
-﻿using LineConsole.Application.Friends;
+using LineConsole.Application.Friends;
+using LineConsole.Application.Jobs;
 using LineConsole.Application.LineOfficialAccounts;
 using LineConsole.Application.LineOfficialAccounts.Interfaces;
 using LineConsole.Application.RichMenus;
@@ -24,6 +25,9 @@ public static class DependencyInjection
         services.AddScoped<IWebhookEventProcessor, WebhookEventProcessor>();
         services.AddScoped<IFriendService, FriendService>();
         services.AddScoped<IUserProfileService, UserProfileService>();
+
+        // 背景工作的處理程式（佇列本身在 Infrastructure）
+        services.AddScoped<IJobHandler, FollowerImportJob>();
         return services;
     }
 }

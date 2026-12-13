@@ -41,19 +41,24 @@ docker compose up --build
 
 | 功能 | 狀態 |
 |------|------|
-| 註冊、登入（JWT） | 完成 |
+| 註冊、登入：Email 驗證、忘記密碼、密碼錯太多次鎖定、登入憑證放 httpOnly cookie、登出所有裝置 | 完成 |
+| 店家工作區與團隊：邀請員工（擁有者、管理員、成員三種權限）、一個人可加入多個店家、操作紀錄 | 完成 |
+| 新手引導：綁定官方帳號時自動設定 Webhook 網址、自動匯入既有好友 | 完成 |
 | LINE 官方帳號管理：新增時向 LINE 驗證 token、憑證加密存放、多帳號切換 | 完成 |
 | 圖文選單：建立（含分區編輯）、預覽、設為預設、刪除 | 完成 |
 | 圖文選單排程：指定時段自動上線，結束後自動還原原本的預設選單 | 完成 |
 | LINE Webhook：簽章驗證（X-Line-Signature）、重送去重、先存收件匣再由背景服務處理 | 完成 |
 | 好友管理：加入、封鎖、最後互動時間；搜尋、篩選、分頁 | 完成 |
 | 概覽儀表板：好友人數 30 天趨勢、每日新增與封鎖、排程狀態 | 完成 |
-| 推播排程 | 規劃中 |
-| 標籤、對話、聊天機器人、集點卡、抽獎等 | 規劃中 |
+| 標籤、分眾、依分眾顯示不同圖文選單 | 規劃中（M7） |
+| 推播訊息 | 規劃中（M8） |
+| 自動回覆、對話收件匣 | 規劃中（M9） |
+| 方案與綠界收款 | 規劃中（M10） |
 
 展示模式可以看的兩個動態：
 
 - 啟動 2 分鐘後，咖啡館的「週年慶活動選單」會依排程自動變成預設選單，10 分鐘後自動還原。開著圖文選單頁就看得到。
+- 團隊成員頁有一筆寄給 `staff@example.com` 的邀請。展示模式不會真的寄信，信都在「寄出的信」頁面（`/demo/emails`，登入頁下方有連結，輸入 `staff@example.com` 查看）：打開邀請信的連結就能用員工身分註冊，看員工能做和不能做的事。
 - 概覽頁的「模擬 LINE Webhook」：由系統扮演 LINE 送出事件（新好友、封鎖、傳訊息），走的是正式的驗簽、去重流程。
   - 「LINE 重送上一個事件」會被去重擋下。
   - 「送一個偽造簽章的請求」會被拒絕（401）。
@@ -73,6 +78,8 @@ docker compose up --build
 - `ConnectionStrings__DefaultConnection`（PostgreSQL，例如 `Host=...;Database=lineconsole;Username=...;Password=...`）
 - `Jwt__Key`（至少 32 字元）
 
+另外正式模式會用 AWS SES 寄驗證信、忘記密碼和邀請信，信裡的連結用 `LineConsole__PublicUrl`（網站網址）組成，Webhook 自動設定也用這個網址。本機試正式模式沒有 SES 的話，設 `LineConsole__Email__Provider=outbox`，信會放在 `/demo/emails` 看（`docker compose --profile live` 已經這樣設）。
+
 用 Docker 的話，複製 `.env.example` 成 `.env` 填好，再執行 `docker compose --profile live up --build`。
 
 正式環境（AWS）的部署方式見 [docs/DEPLOY.md](docs/DEPLOY.md)：機密從 AWS SSM 讀，不用環境變數檔。
@@ -88,8 +95,8 @@ docker compose up --build
 | 後端 | ASP.NET Core（.NET 10），Clean Architecture 分層：Domain、Application、Infrastructure、Server |
 | 前端 | React 19＋TypeScript＋Vite＋Tailwind／shadcn/ui |
 | 資料庫 | PostgreSQL＋EF Core（展示模式用 SQLite） |
-| 認證 | ASP.NET Identity＋JWT |
-| 外部整合 | LINE Messaging API |
+| 認證 | ASP.NET Identity＋JWT（瀏覽器用 httpOnly cookie） |
+| 外部整合 | LINE Messaging API、AWS SES（寄信） |
 | 測試、CI | xUnit v3（單元、整合，SQLite 與 PostgreSQL 各跑一次）、Playwright（端對端）、GitHub Actions |
 | 部署 | AWS 東京：CloudFront → EC2（Docker：Caddy、程式、PostgreSQL）；雲端藍圖在 `DHoper/protogonos-infra` |
 

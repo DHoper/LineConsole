@@ -1,4 +1,4 @@
-﻿using LineConsole.Application.Webhooks;
+using LineConsole.Application.Webhooks;
 using LineConsole.Domain.Entities;
 using LineConsole.Infrastructure.Data.EfEntities;
 using Microsoft.EntityFrameworkCore;
@@ -60,6 +60,34 @@ public class FriendRepository : IFriendRepository
             .ToListAsync(ct);
         return (counts.FirstOrDefault(c => c.Key == LineFriendStatus.Following)?.Count ?? 0,
                 counts.FirstOrDefault(c => c.Key == LineFriendStatus.Blocked)?.Count ?? 0);
+    }
+
+    public async Task<HashSet<string>> FindExistingAsync(Guid lineOfficialAccountId, IReadOnlyCollection<string> lineUserIds, CancellationToken ct = default)
+    {
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        // 分段查，避免 IN (...) 太長
+        foreach (var chunk in lineUserIds.Distinct().Chunk(500))
+        {
+            var ids = await _db.LineFriends.AsNoTracking()
+                .Where(x => x.AccountId == lineOfficialAccountId && chunk.Contains(x.LineUserId))
+                .Select(x => x.LineUserId).ToListAsync(ct);
+            found.UnionWith(ids);
+        }
+        return found;
+    }
+
+    public async Task AddRangeAsync(IReadOnlyCollection<LineFriend> friends, CancellationToken ct = default)
+    {
+        if (friends.Count == 0) return;
+        var entities = friends.Select(f =>
+        {
+            var e = new LineFriendEntity { Id = f.Id, AccountId = f.LineOfficialAccountId, LineUserId = f.LineUserId, CreatedAt = f.CreatedAt };
+            Copy(f, e);
+            return e;
+        }).ToList();
+        _db.LineFriends.AddRange(entities);
+        await _db.SaveChangesAsync(ct);
+        foreach (var e in entities) _db.Entry(e).State = EntityState.Detached;
     }
 
     private static void Copy(LineFriend f, LineFriendEntity e)

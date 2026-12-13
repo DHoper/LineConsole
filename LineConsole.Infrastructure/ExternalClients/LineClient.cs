@@ -141,6 +141,23 @@ public class LineClient : ILineClient
         }
     }
 
+    public async Task<LineHttpResponse> SendAsync(HttpMethod method, string endpoint, string accessToken, object? body = null,
+        IReadOnlyDictionary<string, string>? headers = null, bool useDataDomain = false, CancellationToken ct = default)
+    {
+        var url = BuildUrl(endpoint, useDataDomain);
+        var all = BuildHeaders(accessToken);
+        if (headers is not null)
+            foreach (var (k, v) in headers) all[k] = v;
+
+        var (status, content) = await _http.SendRawAsync(method, url, body, all, ct);
+        if (status >= 400 && status != 409)
+        {
+            _logger.LogWarning("LINE API 請求失敗：{Method} {Url} → {Status} {Body}", method, url, status, content);
+            throw new LineApiException($"LINE API 回傳錯誤（{endpoint}）", (System.Net.HttpStatusCode)status, content);
+        }
+        return new LineHttpResponse(status, content);
+    }
+
     private static string BuildUrl(string endpoint, bool useDataDomain = false) =>
         (useDataDomain ? ApiDataDomain : ApiDomain).TrimEnd('/') + "/" + endpoint.TrimStart('/');
 

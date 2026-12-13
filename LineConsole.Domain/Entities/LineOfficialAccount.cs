@@ -10,7 +10,10 @@ public class LineOfficialAccount
     /// <summary>官方帳號主鍵 ID</summary>
     public Guid Id { get; init; }
 
-    /// <summary>所屬後台使用者個人資料 ID</summary>
+    /// <summary>所屬工作區（店家）：權限、方案都看工作區</summary>
+    public Guid WorkspaceId { get; init; }
+
+    /// <summary>綁定這個帳號的人（使用者個人資料 ID）</summary>
     public Guid UserProfileId { get; init; }
 
     /// <summary>所綁定的後台使用者</summary>
@@ -31,6 +34,15 @@ public class LineOfficialAccount
     /// <summary>LINE 的 @ID（例如 @123abcde），新增時向 LINE 查到的；查不到是 null</summary>
     public string? BasicId { get; set; }
 
+    /// <summary>Webhook 設定狀態（新增時自動向 LINE 設定 Webhook 網址的結果）</summary>
+    public WebhookSetupStatus WebhookStatus { get; set; } = WebhookSetupStatus.NotConfigured;
+
+    /// <summary>Webhook 設定結果的說明（失敗原因、要使用者去做的事）</summary>
+    public string? WebhookMessage { get; set; }
+
+    /// <summary>最後一次檢查／設定 Webhook 的時間（UTC）</summary>
+    public DateTime? WebhookCheckedAt { get; set; }
+
     /// <summary>建立時間（UTC）</summary>
     public DateTime CreatedAt { get; init; }
 
@@ -39,6 +51,7 @@ public class LineOfficialAccount
 
     /// <summary>建立一個新的官方帳號實體</summary>
     public static LineOfficialAccount Create(
+        Guid workspaceId,
         Guid userProfileId,
         string channelId,
         string channelSecret,
@@ -49,6 +62,7 @@ public class LineOfficialAccount
         return new LineOfficialAccount
         {
             Id = Guid.NewGuid(),
+            WorkspaceId = workspaceId,
             UserProfileId = userProfileId,
             ChannelId = channelId,
             ChannelSecret = channelSecret,
@@ -61,6 +75,7 @@ public class LineOfficialAccount
 
     public static LineOfficialAccount Load(
      Guid id,
+     Guid workspaceId,
      Guid userProfileId,
      string channelId,
      string channelSecret,
@@ -72,6 +87,7 @@ public class LineOfficialAccount
         return new LineOfficialAccount
         {
             Id = id,
+            WorkspaceId = workspaceId,
             UserProfileId = userProfileId,
             ChannelId = channelId,
             ChannelSecret = channelSecret,
@@ -81,4 +97,17 @@ public class LineOfficialAccount
             UpdatedAt = updatedAt
         };
     }
+}
+
+/// <summary>Webhook 設定狀態</summary>
+public enum WebhookSetupStatus
+{
+    /// <summary>還沒設定</summary>
+    NotConfigured = 0,
+    /// <summary>已經向 LINE 設定好網址，而且 LINE 測試連線成功</summary>
+    Configured = 1,
+    /// <summary>設定或測試失敗（原因在 WebhookMessage）</summary>
+    Failed = 2,
+    /// <summary>沒有自動設定（例如本機開發，網址 LINE 連不到）</summary>
+    Skipped = 3
 }

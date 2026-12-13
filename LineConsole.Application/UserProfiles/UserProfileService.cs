@@ -1,7 +1,5 @@
 ﻿using LineConsole.Application.UserProfiles.Interfaces;
 using LineConsole.Application.UserProfiles.Models;
-using LineConsole.Application.LineOfficialAccounts.Interfaces;
-using LineConsole.Application.LineOfficialAccounts.Models;
 using LineConsole.Domain.Entities;
 using LineConsole.Application.Common.Models;
 
@@ -13,14 +11,10 @@ namespace LineConsole.Application.UserProfiles;
 public class UserProfileService : IUserProfileService
 {
     private readonly IUserProfileRepository _userRepository;
-    private readonly ILineOfficialAccountRepository _lineAccountRepository;
 
-    public UserProfileService(
-        IUserProfileRepository userRepository,
-        ILineOfficialAccountRepository lineAccountRepository)
+    public UserProfileService(IUserProfileRepository userRepository)
     {
         _userRepository = userRepository;
-        _lineAccountRepository = lineAccountRepository;
     }
 
     /// <summary>
@@ -67,27 +61,17 @@ public class UserProfileService : IUserProfileService
         await _userRepository.DeleteAsync(userProfileId);
     }
 
-    /// <summary>
-    /// 回傳完整使用者詳細資料（含 LINE 官方帳號清單），供應用層組裝使用
-    /// </summary>
+    /// <summary>回傳使用者詳細資料</summary>
     public async Task<UserProfileDetails?> GetDetailsByIdentityUserIdAsync(string identityUserId)
     {
         var user = await _userRepository.FindByIdentityUserIdAsync(identityUserId);
         if (user is null) return null;
 
-        var accounts = await _lineAccountRepository.FindByUserProfileIdAsync(user.Id);
-
         return new UserProfileDetails
         {
             UserProfileId = user.Id,
             IdentityUserId = user.IdentityUserId,
-            DisplayName = user.DisplayName,
-            LineAccounts = accounts.Select(x => new LineOfficialAccountViewModel
-            {
-                Id = x.Id,
-                ChannelId = x.ChannelId,
-                ChannelName = x.ChannelName
-            }).ToList()
+            DisplayName = user.DisplayName
         };
     }
 }

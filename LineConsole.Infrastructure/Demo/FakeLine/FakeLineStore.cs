@@ -84,5 +84,34 @@ public sealed class FakeLineStore
         {
             lock (_gate) _defaultMenuId = null;
         }
+
+        // ---------- Webhook 設定 ----------
+        private string? _webhookEndpoint;
+
+        public string? WebhookEndpoint
+        {
+            get { lock (_gate) return _webhookEndpoint; }
+            set { lock (_gate) _webhookEndpoint = value; }
+        }
+
+        // ---------- 好友名單（GET /v2/bot/followers/ids） ----------
+        private readonly List<string> _followers = new();
+
+        /// <summary>
+        /// 認證、進階帳號才能用好友名單 API；未認證的帳號 LINE 回 403。展示模式預設是認證帳號。
+        /// </summary>
+        public bool IsVerified { get; set; } = true;
+
+        public void AddFollowers(IEnumerable<string> userIds)
+        {
+            lock (_gate)
+                foreach (var id in userIds)
+                    if (!_followers.Contains(id)) _followers.Add(id);
+        }
+
+        public List<string> Followers
+        {
+            get { lock (_gate) return _followers.ToList(); }
+        }
     }
 }

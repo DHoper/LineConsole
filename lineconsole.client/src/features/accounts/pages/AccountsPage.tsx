@@ -1,19 +1,65 @@
-import { Check, Plus, Trash2 } from 'lucide-react';
+import { Check, ExternalLink, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useAuth } from '@/features/auth/stores/useAuth';
 
 import { type OfficialAccount, useAccounts, useDeleteAccount } from '../api/accountsAPI';
+import { FollowerImport, WebhookStatus } from '../components/AccountStatus';
 import AddAccountDialog from '../components/AddAccountDialog';
 import { useCurrentAccount, useCurrentAccountStore } from '../stores/currentAccount';
 
 const dateFormat = new Intl.DateTimeFormat('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' });
 
-/** 官方帳號管理：列表、新增（向 LINE 驗證）、切換、解除綁定 */
+/** 第一次綁定的步驟說明（新手引導） */
+function OnboardingSteps({ canManage, addButton }: { canManage: boolean; addButton: React.ReactNode }) {
+    const steps = [
+        {
+            title: '到 LINE Developers 開好 Messaging API',
+            body: '用管理官方帳號的 LINE 帳號登入 LINE Developers，選你的官方帳號對應的 Provider，建立（或打開）Messaging API channel。',
+        },
+        {
+            title: '複製三個值',
+            body: 'Basic settings 頁面的「Channel ID」「Channel secret」，以及 Messaging API 頁面最下面的「Channel access token（long-lived）」，沒有就按 Issue 產生。',
+        },
+        {
+            title: '貼到這裡，其他交給我們',
+            body: '我們會先向 LINE 確認，接著自動幫你設定 Webhook、匯入現有好友（認證帳號才能匯入）。',
+        },
+    ];
+    return (
+        <div className="rounded-lg border bg-white p-6 space-y-6">
+            <div className="text-center space-y-1">
+                <h2 className="text-lg font-semibold">綁定你的第一個 LINE 官方帳號</h2>
+                <p className="text-sm text-muted-foreground">大約 3 分鐘，跟著下面三步做就好</p>
+            </div>
+            <ol className="grid gap-4 md:grid-cols-3">
+                {steps.map((s, i) => (
+                    <li key={s.title} className="rounded-md border p-4 space-y-2">
+                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">{i + 1}</span>
+                        <p className="font-medium">{s.title}</p>
+                        <p className="text-sm text-muted-foreground">{s.body}</p>
+                    </li>
+                ))}
+            </ol>
+            <div className="flex flex-col items-center gap-2">
+                {canManage ? addButton : <p className="text-sm text-muted-foreground">請店家的擁有者或管理員綁定官方帳號。</p>}
+                <a href="https://developers.line.biz/console/" target="_blank" rel="noreferrer" className="text-sm text-primary underline inline-flex items-center gap-1">
+                    打開 LINE Developers
+                    <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+            </div>
+        </div>
+    );
+}
+
+/** 官方帳號管理：列表、新增（向 LINE 驗證、自動設定 Webhook、匯入好友）、切換、解除綁定 */
 export default function AccountsPage() {
+    const { can } = useAuth();
+    const canManage = can('Admin');
     const { data: accounts = [], isLoading } = useAccounts();
     const current = useCurrentAccount();
     const setAccountId = useCurrentAccountStore((s) => s.setAccountId);
@@ -36,16 +82,13 @@ export default function AccountsPage() {
                         一個後台可以管理多個官方帳號；上方的下拉選單切換目前操作的帳號。
                     </p>
                 </div>
-                <AddAccountDialog trigger={addButton} />
+                {canManage && accounts.length > 0 && <AddAccountDialog trigger={addButton} />}
             </div>
 
             {isLoading ? (
                 <p className="text-sm text-muted-foreground">載入中...</p>
             ) : accounts.length === 0 ? (
-                <div className="text-center py-16 border rounded-lg bg-white space-y-4">
-                    <p className="text-muted-foreground">還沒有綁定 LINE 官方帳號</p>
-                    <AddAccountDialog trigger={addButton} />
-                </div>
+                <OnboardingSteps canManage={canManage} addButton={<AddAccountDialog trigger={addButton} />} />
             ) : (
                 <div className="grid gap-4 sm:grid-cols-2">
                     {accounts.map((a) => {
@@ -65,15 +108,19 @@ export default function AccountsPage() {
                                     <dt>綁定日期</dt>
                                     <dd>{dateFormat.format(new Date(a.createdAt))}</dd>
                                 </dl>
+                                <WebhookStatus account={a} canManage={canManage} />
+                                <FollowerImport accountId={a.id} canManage={canManage} />
                                 <div className="flex gap-2 pt-1">
                                     <Button size="sm" variant="outline" disabled={isCurrent} onClick={() => setAccountId(a.id)}>
                                         <Check className="w-4 h-4 mr-1" />
                                         {isCurrent ? '使用中' : '切換到這個帳號'}
                                     </Button>
-                                    <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setConfirming(a)}>
-                                        <Trash2 className="w-4 h-4 mr-1" />
-                                        解除綁定
-                                    </Button>
+                                    {canManage && (
+                                        <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setConfirming(a)}>
+                                            <Trash2 className="w-4 h-4 mr-1" />
+                                            解除綁定
+                                        </Button>
+                                    )}
                                 </div>
                             </div>
                         );

@@ -1,4 +1,4 @@
-﻿using LineConsole.Domain.Entities;
+using LineConsole.Domain.Entities;
 
 namespace LineConsole.Application.LineOfficialAccounts.Interfaces;
 
@@ -9,30 +9,35 @@ public interface ILineOfficialAccountRepository
 {
     /// <summary>
     /// 根據官方帳號 ID 取得 Channel Access Token。
-    /// 不檢查擁有者，只給背景工作（排程）用；使用者的請求請走 <see cref="IOfficialAccountAccess"/>。
+    /// 不檢查權限，只給背景工作（排程、推播）用；使用者的請求請走 <see cref="IOfficialAccountAccess"/>。
     /// </summary>
     Task<string> GetAccessTokenAsync(Guid lineOfficialAccountId, CancellationToken ct = default);
 
-    /// <summary>Channel Secret（驗證 Webhook 簽章用）；帳號不存在回傳 null。Webhook 沒有登入者，所以不檢查擁有者</summary>
+    /// <summary>Channel Secret（驗證 Webhook 簽章用）；帳號不存在回傳 null。Webhook 沒有登入者，所以不檢查權限</summary>
     Task<string?> GetChannelSecretAsync(Guid lineOfficialAccountId, CancellationToken ct = default);
 
-    /// <summary>取得屬於指定 Identity 使用者的官方帳號的 Access Token；不存在或不屬於他時回傳 null</summary>
-    Task<string?> FindAccessTokenForOwnerAsync(Guid lineOfficialAccountId, string identityUserId, CancellationToken ct = default);
+    /// <summary>
+    /// 這個使用者在「官方帳號所屬的工作區」裡是什麼角色；帳號不存在、或他不是那個工作區的成員，回傳 null
+    /// </summary>
+    Task<AccountMembership?> FindMembershipAsync(Guid lineOfficialAccountId, string identityUserId, CancellationToken ct = default);
 
-    /// <summary>取得屬於指定 Identity 使用者的官方帳號；不存在或不屬於他時回傳 null</summary>
-    Task<LineOfficialAccount?> FindOwnedAsync(Guid lineOfficialAccountId, string identityUserId, CancellationToken ct = default);
+    Task<LineOfficialAccount?> FindAsync(Guid lineOfficialAccountId, CancellationToken ct = default);
 
-    /// <summary>某個 Identity 使用者的所有官方帳號（依建立時間）</summary>
-    Task<List<LineOfficialAccount>> ListByIdentityUserAsync(string identityUserId, CancellationToken ct = default);
+    /// <summary>工作區的所有官方帳號（依建立時間）</summary>
+    Task<List<LineOfficialAccount>> ListByWorkspaceAsync(Guid workspaceId, CancellationToken ct = default);
 
-    /// <summary>透過 UserProfile 取得官方帳號清單</summary>
-    Task<List<LineOfficialAccount>> FindByUserProfileIdAsync(Guid userProfileId, CancellationToken ct = default);
+    Task<int> CountByWorkspaceAsync(Guid workspaceId, CancellationToken ct = default);
 
-    /// <summary>同一個使用者是不是已經綁過這個 Channel</summary>
-    Task<bool> ExistsChannelAsync(Guid userProfileId, string channelId, CancellationToken ct = default);
+    /// <summary>這個 Channel 有沒有被任何工作區綁定過（一個頻道只能綁一次：LINE 一個頻道只有一個 Webhook 網址）</summary>
+    Task<bool> ExistsChannelAsync(string channelId, CancellationToken ct = default);
 
     Task AddAsync(LineOfficialAccount account, CancellationToken ct = default);
 
-    /// <summary>刪除官方帳號，連同它在本地的圖文選單紀錄、排程、好友、Webhook 事件</summary>
+    Task UpdateWebhookStatusAsync(Guid lineOfficialAccountId, WebhookSetupStatus status, string? message, DateTime checkedAt, CancellationToken ct = default);
+
+    /// <summary>刪除官方帳號，連同它在本地的所有資料（圖文選單紀錄、排程、好友、Webhook 事件…）</summary>
     Task DeleteAsync(Guid lineOfficialAccountId, CancellationToken ct = default);
 }
+
+/// <summary>使用者對某個官方帳號的權限：帳號屬於哪個工作區、使用者在裡面的角色</summary>
+public sealed record AccountMembership(Guid AccountId, Guid WorkspaceId, WorkspaceRole Role, Guid UserProfileId);

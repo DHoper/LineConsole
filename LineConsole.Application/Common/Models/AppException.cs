@@ -23,3 +23,13 @@ public class NotFoundException : AppException
     {
     }
 }
+
+/// <summary>
+/// 有登入、也看得到資源，但角色權限不夠（對應 HTTP 403）。例如一般成員想解除綁定官方帳號。
+/// </summary>
+public class ForbiddenException : AppException
+{
+    public ForbiddenException(string message, string code = "FORBIDDEN") : base(code, message)
+    {
+    }
+}

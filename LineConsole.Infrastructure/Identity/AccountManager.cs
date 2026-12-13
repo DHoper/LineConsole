@@ -1,125 +1,297 @@
-﻿using LineConsole.Application.Common.Interfaces;
+using LineConsole.Application.Common.Interfaces;
 using LineConsole.Application.Common.Models;
-using LineConsole.Application.UserProfiles.Interfaces;
-using LineConsole.Application.UserProfiles.Models;
 using LineConsole.Domain.Entities;
+using LineConsole.Infrastructure.Data;
+using LineConsole.Infrastructure.Email;
+using LineConsole.Infrastructure.Workspaces;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace LineConsole.Infrastructure.Identity;
 
 /// <summary>
-/// 使用 ASP.NET Core Identity 實作帳號註冊與登入功能
+/// 帳號：註冊、登入、Email 驗證、忘記密碼、改密碼（ASP.NET Core Identity）。
+/// 註冊時一併建立個人資料和自己的工作區（或加入邀請的工作區），全部在同一個資料庫交易裡：失敗就全部不算。
 /// </summary>
 public class AccountManager : IAccountManager
 {
-    private readonly UserManager<ApplicationUser> _userManager;
-    private readonly SignInManager<ApplicationUser> _signInManager;
-    private readonly ITokenGenerator _tokenGenerator;
-    private readonly IUserProfileService _userProfileService;
+    private const string LoginFailedMessage = "Email 或密碼不正確";
 
-    public AccountManager(
-        UserManager<ApplicationUser> userManager,
-        SignInManager<ApplicationUser> signInManager,
-        ITokenGenerator tokenGenerator,
-        IUserProfileService userProfileService)
+    private readonly ApplicationDbContext _db;
+    private readonly UserManager<ApplicationUser> _users;
+    private readonly SignInManager<ApplicationUser> _signIn;
+    private readonly ITokenGenerator _tokens;
+    private readonly IWorkspaceProvisioning _workspaces;
+    private readonly ICurrentUser _currentUser;
+    private readonly IEmailSender _email;
+    private readonly IPublicUrl _url;
+    private readonly AuthOptions _options;
+    private readonly SecurityStampCache _stamps;
+    private readonly RuntimeInfo _runtime;
+    private readonly ILogger<AccountManager> _logger;
+
+    public AccountManager(ApplicationDbContext db, UserManager<ApplicationUser> users, SignInManager<ApplicationUser> signIn, ITokenGenerator tokens,
+        IWorkspaceProvisioning workspaces, ICurrentUser currentUser, IEmailSender email, IPublicUrl url, AuthOptions options,
+        SecurityStampCache stamps, RuntimeInfo runtime, ILogger<AccountManager> logger)
     {
-        _userManager = userManager;
-        _signInManager = signInManager;
-        _tokenGenerator = tokenGenerator;
-        _userProfileService = userProfileService;
+        _db = db;
+        _users = users;
+        _signIn = signIn;
+        _tokens = tokens;
+        _workspaces = workspaces;
+        _currentUser = currentUser;
+        _email = email;
+        _url = url;
+        _options = options;
+        _stamps = stamps;
+        _runtime = runtime;
+        _logger = logger;
     }
 
-    /// <summary>
-    /// 註冊新帳號（建立 IdentityUser + UserProfiles + LINE 官方帳號）
-    /// </summary>
-    public async Task<string> RegisterAsync(RegisterInput request)
+    // ---------- 註冊 ----------
+
+    public async Task<RegisterResult> RegisterAsync(RegisterInput request, CancellationToken ct = default)
     {
-        var user = new ApplicationUser
-        {
-            UserName = request.Email,
-            Email = request.Email,
-            AccountType = RoleNames.User
-        };
+        var email = WorkspaceService.NormalizeEmail(request.Email);
+        var displayName = (request.DisplayName ?? "").Trim();
+        if (displayName.Length == 0) displayName = email.Split('@')[0];
+        if (displayName.Length > 50) displayName = displayName[..50];
+        var invitationToken = string.IsNullOrWhiteSpace(request.InvitationToken) ? null : request.InvitationToken.Trim();
 
-        var result = await _userManager.CreateAsync(user, request.Password);
-        if (!result.Succeeded)
-        {
-            var message = string.Join("; ", result.Errors.Select(e => e.Description));
-            throw new AppException("REGISTER_FAILED", message);
-        }
+        ApplicationUser? user = null;
 
-        var roleResult = await _userManager.AddToRoleAsync(user, RoleNames.User);
-        if (!roleResult.Succeeded)
+        // 資料庫連線短暫中斷時，整段重做（PostgreSQL 的自動重試要求交易包在 execution strategy 裡）
+        var strategy = _db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
         {
-            await _userManager.DeleteAsync(user); // 回滾
-            var message = string.Join("; ", roleResult.Errors.Select(e => e.Description));
-            throw new AppException("ROLE_ASSIGN_FAILED", message);
-        }
+            _db.ChangeTracker.Clear();
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
-        try
-        {
-            await _userProfileService.RegisterAsync(new CreateUserProfileInput
+            user = new ApplicationUser { UserName = email, Email = email, AccountType = RoleNames.User };
+            Check(await _users.CreateAsync(user, request.Password ?? ""), "REGISTER_FAILED");
+            Check(await _users.AddToRoleAsync(user, RoleNames.User), "REGISTER_FAILED");
+
+            var profile = UserProfile.Create(user.Id, displayName);
+            _db.UserProfiles.Add(new Data.EfEntities.UserProfileEntity
             {
+                Id = profile.Id,
                 IdentityUserId = user.Id,
-                DisplayName = request.DisplayName
+                DisplayName = profile.DisplayName,
+                CreatedAt = profile.CreatedAt,
+                UpdatedAt = profile.UpdatedAt
             });
-        }
-        catch (AppException)
-        {
-            await _userManager.DeleteAsync(user); // 回滾
-            throw;
-        }
-        catch (Exception ex)
-        {
-            await _userManager.DeleteAsync(user); // 回滾
-            throw new AppException("USER_PROFILE_FAILED", $"註冊個人資料時發生錯誤：{ex.Message}");
-        }
+            await _db.SaveChangesAsync(ct);
 
-        return user.Id;
+            if (invitationToken is not null)
+            {
+                // 從邀請連結註冊：加入對方的工作區；邀請信寄到這個 Email，等於已經證明信箱是他的
+                await _workspaces.JoinByInvitationAsync(profile.Id, email, invitationToken, ct);
+                user.EmailConfirmed = true;
+                Check(await _users.UpdateAsync(user), "REGISTER_FAILED");
+            }
+            else
+            {
+                var name = string.IsNullOrWhiteSpace(request.WorkspaceName) ? $"{displayName} 的店" : request.WorkspaceName.Trim();
+                await _workspaces.CreateWorkspaceAsync(profile.Id, name, ct);
+            }
+
+            await tx.CommitAsync(ct);
+        });
+
+        if (!user!.EmailConfirmed)
+            await SendConfirmationAsync(user, displayName, ct);
+
+        return new RegisterResult(user.Id, _options.RequireConfirmedEmail && !user.EmailConfirmed);
     }
 
-    /// <summary>
-    /// 登入並回傳 JWT Token 與使用者資訊
-    /// </summary>
-    public async Task<LoginResult> LoginAsync(string email, string password)
+    // ---------- 登入 ----------
+
+    public async Task<LoginResult> LoginAsync(string email, string password, CancellationToken ct = default)
     {
-        var user = await _userManager.FindByEmailAsync(email);
+        var user = string.IsNullOrWhiteSpace(email) ? null : await _users.FindByEmailAsync(email.Trim());
         if (user is null)
-            throw new AppException("LOGIN_FAILED", "帳號不存在");
+            throw new AppException("LOGIN_FAILED", LoginFailedMessage);
 
-        var result = await _signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: false);
+        // 先驗密碼（密碼錯 5 次鎖 15 分鐘），密碼對了才告訴他「還沒驗證 Email」：不讓別人試出誰註冊過
+        if (await _users.IsLockedOutAsync(user))
+            throw new AppException("ACCOUNT_LOCKED", "密碼錯太多次，帳號暫時鎖住了。請 15 分鐘後再試，或用「忘記密碼」重設。");
+
+        var result = await _signIn.CheckPasswordSignInAsync(user, password ?? "", lockoutOnFailure: true);
+        if (result.IsLockedOut)
+            throw new AppException("ACCOUNT_LOCKED", "密碼錯太多次，帳號暫時鎖住了。請 15 分鐘後再試，或用「忘記密碼」重設。");
         if (!result.Succeeded)
-            throw new AppException("LOGIN_FAILED", "密碼錯誤");
+            throw new AppException("LOGIN_FAILED", LoginFailedMessage);
 
-        var roles = await _userManager.GetRolesAsync(user);
+        if (_options.RequireConfirmedEmail && !user.EmailConfirmed)
+            throw new AppException("EMAIL_NOT_CONFIRMED", "請先到信箱點驗證連結。沒收到信可以按「重寄驗證信」。");
+
+        return await IssueAsync(user, ct);
+    }
+
+    private async Task<LoginResult> IssueAsync(ApplicationUser user, CancellationToken ct)
+    {
+        var roles = await _users.GetRolesAsync(user);
         var role = roles.FirstOrDefault() ?? RoleNames.User;
-
-        var profile = await _userProfileService.GetDetailsByIdentityUserIdAsync(user.Id);
-        if (profile is null)
-            throw new AppException("LOGIN_FAILED", "找不到對應的使用者資料");
-
-        var payload = new JwtPayload
+        var (token, expiresAt) = _tokens.GenerateToken(new JwtPayload
         {
             UserId = user.Id,
             Email = user.Email ?? string.Empty,
-            Role = role
-        };
+            Role = role,
+            SecurityStamp = await _users.GetSecurityStampAsync(user)
+        });
+        return new LoginResult { Token = token, ExpiresAt = expiresAt, User = await DescribeAsync(user, role, ct) };
+    }
 
-        // ⚠ 改這裡：同時取得 token 與 expiresAt
-        var (token, expiresAt) = _tokenGenerator.GenerateToken(payload);
+    public async Task<CurrentUserInfo> GetCurrentAsync(CancellationToken ct = default)
+    {
+        var user = await RequireCurrentUserAsync();
+        var roles = await _users.GetRolesAsync(user);
+        return await DescribeAsync(user, roles.FirstOrDefault() ?? RoleNames.User, ct);
+    }
 
-        return new LoginResult
+    private async Task<CurrentUserInfo> DescribeAsync(ApplicationUser user, string role, CancellationToken ct)
+    {
+        var profile = await _db.UserProfiles.AsNoTracking().FirstOrDefaultAsync(p => p.IdentityUserId == user.Id, ct)
+                      ?? throw new AppException("PROFILE_NOT_FOUND", "找不到對應的使用者資料");
+        var workspaces = await (from m in _db.WorkspaceMembers.AsNoTracking()
+                                join w in _db.Workspaces on m.WorkspaceId equals w.Id
+                                where m.UserProfileId == profile.Id
+                                orderby m.CreatedAt
+                                select new { w.Id, w.Name, m.Role }).ToListAsync(ct);
+        return new CurrentUserInfo
         {
-            Token = token,
-            ExpiresAt = expiresAt,
-            User = new LoginUserInfo
-            {
-                UserId = user.Id,
-                Email = user.Email ?? string.Empty,
-                Role = role,
-                DisplayName = profile.DisplayName,
-                LineAccounts = profile.LineAccounts
-            }
+            UserId = user.Id,
+            Email = user.Email ?? string.Empty,
+            DisplayName = profile.DisplayName,
+            Role = role,
+            EmailConfirmed = user.EmailConfirmed,
+            Workspaces = workspaces.Select(w => new WorkspaceMembershipInfo(w.Id, w.Name, w.Role)).ToList()
         };
+    }
+
+    // ---------- Email 驗證 ----------
+
+    public async Task ConfirmEmailAsync(ConfirmEmailInput input, CancellationToken ct = default)
+    {
+        var user = string.IsNullOrWhiteSpace(input.UserId) ? null : await _users.FindByIdAsync(input.UserId);
+        if (user is null)
+            throw new AppException("CONFIRM_FAILED", "驗證連結無效，請重寄驗證信");
+        if (user.EmailConfirmed)
+            return;
+        var result = await _users.ConfirmEmailAsync(user, input.Token ?? "");
+        if (!result.Succeeded)
+            throw new AppException("CONFIRM_FAILED", "驗證連結無效或已經過期，請重寄驗證信");
+    }
+
+    public async Task ResendConfirmationAsync(string email, CancellationToken ct = default)
+    {
+        var user = string.IsNullOrWhiteSpace(email) ? null : await _users.FindByEmailAsync(email.Trim());
+        if (user is null || user.EmailConfirmed)
+            return;   // 不透露這個 Email 有沒有註冊
+        var name = await _db.UserProfiles.Where(p => p.IdentityUserId == user.Id).Select(p => p.DisplayName).FirstOrDefaultAsync(ct);
+        await SendConfirmationAsync(user, name ?? "", ct);
+    }
+
+    private async Task SendConfirmationAsync(ApplicationUser user, string displayName, CancellationToken ct)
+    {
+        var token = await _users.GenerateEmailConfirmationTokenAsync(user);
+        var link = _url.Combine($"verify-email?userId={Uri.EscapeDataString(user.Id)}&token={Uri.EscapeDataString(token)}");
+        await SendSafelyAsync(EmailTemplates.ConfirmEmail(user.Email!, string.IsNullOrWhiteSpace(displayName) ? "" : displayName, link), ct);
+    }
+
+    // ---------- 密碼 ----------
+
+    public async Task ForgotPasswordAsync(string email, CancellationToken ct = default)
+    {
+        var user = string.IsNullOrWhiteSpace(email) ? null : await _users.FindByEmailAsync(email.Trim());
+        if (user is null || IsSharedDemoAccount(user))
+            return;   // 不透露這個 Email 有沒有註冊；共用的展示帳號不能重設密碼
+        var token = await _users.GeneratePasswordResetTokenAsync(user);
+        var link = _url.Combine($"reset-password?userId={Uri.EscapeDataString(user.Id)}&token={Uri.EscapeDataString(token)}");
+        await SendSafelyAsync(EmailTemplates.ResetPassword(user.Email!, link), ct);
+    }
+
+    public async Task ResetPasswordAsync(ResetPasswordInput input, CancellationToken ct = default)
+    {
+        var user = string.IsNullOrWhiteSpace(input.UserId) ? null : await _users.FindByIdAsync(input.UserId);
+        if (user is null || IsSharedDemoAccount(user))
+            throw new AppException("RESET_FAILED", "重設連結無效，請重新申請");
+
+        var result = await _users.ResetPasswordAsync(user, input.Token ?? "", input.NewPassword ?? "");
+        if (!result.Succeeded)
+        {
+            var invalidToken = result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.InvalidToken));
+            throw new AppException("RESET_FAILED", invalidToken ? "重設連結無效或已經過期，請重新申請" : Describe(result));
+        }
+
+        // 能從信箱點連結重設，代表信箱是他的：順便算驗證過，並解除鎖定
+        if (!user.EmailConfirmed)
+        {
+            user.EmailConfirmed = true;
+            await _users.UpdateAsync(user);
+        }
+        await _users.ResetAccessFailedCountAsync(user);
+        await _users.SetLockoutEndDateAsync(user, null);
+        _stamps.Invalidate(user.Id);   // 重設密碼會換安全戳記：所有裝置的登入失效
+    }
+
+    public async Task<LoginResult> ChangePasswordAsync(ChangePasswordInput input, CancellationToken ct = default)
+    {
+        var user = await RequireCurrentUserAsync();
+        EnsureNotSharedDemoAccount(user);
+        var result = await _users.ChangePasswordAsync(user, input.CurrentPassword ?? "", input.NewPassword ?? "");
+        if (!result.Succeeded)
+            throw new AppException("CHANGE_PASSWORD_FAILED", Describe(result));
+        _stamps.Invalidate(user.Id);
+        // 其他裝置登出；這個裝置換一張新的憑證，不用重新登入
+        return await IssueAsync(user, ct);
+    }
+
+    public async Task SignOutEverywhereAsync(CancellationToken ct = default)
+    {
+        var user = await RequireCurrentUserAsync();
+        EnsureNotSharedDemoAccount(user);
+        await _users.UpdateSecurityStampAsync(user);
+        _stamps.Invalidate(user.Id);
+    }
+
+    // ---------- 工具 ----------
+
+    /// <summary>展示模式的展示帳號大家共用：不能改密碼、重設密碼、登出所有裝置（不然別人就進不來了）</summary>
+    private bool IsSharedDemoAccount(ApplicationUser user) =>
+        _runtime.Mode == AppMode.Demo && string.Equals(user.Email, Demo.DemoData.Email, StringComparison.OrdinalIgnoreCase);
+
+    private void EnsureNotSharedDemoAccount(ApplicationUser user)
+    {
+        if (IsSharedDemoAccount(user))
+            throw new AppException("DEMO_ACCOUNT_READONLY", "展示帳號大家共用，不能改密碼或登出所有裝置。想試這些功能，請自己註冊一個帳號。");
+    }
+
+    private async Task<ApplicationUser> RequireCurrentUserAsync()
+    {
+        var id = _currentUser.IdentityUserId ?? throw new AppException("UNAUTHENTICATED", "請先登入");
+        return await _users.FindByIdAsync(id) ?? throw new AppException("UNAUTHENTICATED", "請先登入");
+    }
+
+    /// <summary>寄信失敗不讓整個請求失敗（例如註冊已經完成），記下來，使用者可以按「重寄」</summary>
+    private async Task SendSafelyAsync(EmailMessage message, CancellationToken ct)
+    {
+        try
+        {
+            await _email.SendAsync(message, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "寄信失敗：{Subject}", message.Subject);
+        }
+    }
+
+    private static string Describe(IdentityResult result) => string.Join("；", result.Errors.Select(e => e.Description));
+
+    private static void Check(IdentityResult result, string code)
+    {
+        if (!result.Succeeded)
+            throw new AppException(code, Describe(result));
     }
 }

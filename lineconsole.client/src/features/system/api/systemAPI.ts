@@ -9,6 +9,8 @@ export interface SystemInfo {
     version: string;
     /** 展示模式才有：公開的展示帳號 */
     demoAccount: { email: string; password: string } | null;
+    /** 信不會真的寄出（展示、開發）：顯示「寄出的信」的連結 */
+    emailOutbox: boolean;
 }
 
 export const systemAPI = {

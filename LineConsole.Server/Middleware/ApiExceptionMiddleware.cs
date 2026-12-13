@@ -1,4 +1,4 @@
-﻿using LineConsole.Application.Common.Models;
+using LineConsole.Application.Common.Models;
 using LineConsole.Application.Exceptions;
 using LineConsole.Application.Webhooks;
 using LineConsole.Server.Models.Api;
@@ -6,7 +6,7 @@ using LineConsole.Server.Models.Api;
 namespace LineConsole.Server.Middlewares;
 
 /// <summary>
-/// 把例外統一轉成 ApiResponse：Webhook 簽章不對 401、找不到 404、應用層錯誤 400、LINE API 錯誤 400、其他 500
+/// 把例外統一轉成 ApiResponse：Webhook 簽章不對 401、權限不夠 403、找不到 404、應用層錯誤 400、LINE API 錯誤 400、其他 500
 /// </summary>
 public class ApiExceptionMiddleware
 {
@@ -33,6 +33,10 @@ public class ApiExceptionMiddleware
         catch (NotFoundException ex)
         {
             await WriteErrorAsync(context, StatusCodes.Status404NotFound, ex.Code, ex.Message);
+        }
+        catch (ForbiddenException ex)
+        {
+            await WriteErrorAsync(context, StatusCodes.Status403Forbidden, ex.Code, ex.Message);
         }
         catch (AppException ex)
         {

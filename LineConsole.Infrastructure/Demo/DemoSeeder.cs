@@ -1,25 +1,33 @@
-﻿using LineConsole.Application.Common.Interfaces;
+using LineConsole.Application.Audit;
+using LineConsole.Application.Common.Interfaces;
 using LineConsole.Application.Common.Models;
 using LineConsole.Application.Friends;
 using LineConsole.Application.Infrastructure.Interfaces;
+using LineConsole.Application.Jobs;
 using LineConsole.Application.LineOfficialAccounts;
 using LineConsole.Application.LineOfficialAccounts.Interfaces;
 using LineConsole.Application.LineOfficialAccounts.Models;
 using LineConsole.Application.RichMenus;
 using LineConsole.Application.RichMenus.Interfaces;
 using LineConsole.Application.RichMenus.Models;
-using LineConsole.Application.UserProfiles.Interfaces;
 using LineConsole.Application.Webhooks;
+using LineConsole.Application.Workspaces;
+using LineConsole.Domain.Entities;
+using LineConsole.Infrastructure.Data;
+using LineConsole.Infrastructure.Demo.FakeLine;
 using LineConsole.Infrastructure.Identity;
+using LineConsole.Infrastructure.Workspaces;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LineConsole.Infrastructure.Demo;
 
 /// <summary>
 /// 建立展示資料。全部走正式的流程，而不是直接寫資料表：
-/// 註冊（AccountManager）→ 新增官方帳號（OfficialAccountService，會向 LINE 驗證 token）
+/// 註冊（AccountManager，同時開工作區）→ 新增官方帳號（OfficialAccountService：向 LINE 驗證 token、設定 Webhook、排匯入好友）
 /// → 建立圖文選單（RichMenuService）→ 設預設 → 建立排程（RichMenuScheduleService）
-/// → 30 天的好友事件（簽章後送進 Webhook，再由事件處理器更新好友名單）。
+/// → 30 天的好友事件（簽章後送進 Webhook，再由事件處理器更新好友名單）→ 跑匯入好友的背景工作 → 邀請一位員工。
 /// 所以每次啟動展示模式，等於把主要流程完整跑一遍。
 /// </summary>
 public static class DemoSeeder
@@ -28,19 +36,32 @@ public static class DemoSeeder
     {
         await IdentityInitializer.SeedRolesAndAdminAsync(services);
 
-        var identityUserId = await services.GetRequiredService<IAccountManager>().RegisterAsync(new RegisterInput
+        var registered = await services.GetRequiredService<IAccountManager>().RegisterAsync(new RegisterInput
         {
             Email = DemoData.Email,
             Password = DemoData.Password,
-            DisplayName = DemoData.DisplayName
-        });
+            DisplayName = DemoData.DisplayName,
+            WorkspaceName = DemoData.WorkspaceName
+        }, ct);
 
-        // 以展示帳號的身分操作
-        var me = new SeedUser(identityUserId);
-        var line = services.GetRequiredService<ILineClient>();
+        // 展示帳號大家共用：Email 算驗證過、不會因為有人打錯密碼被鎖住
+        var users = services.GetRequiredService<UserManager<ApplicationUser>>();
+        var demoUser = await users.FindByIdAsync(registered.UserId) ?? throw new InvalidOperationException("展示帳號建立失敗");
+        demoUser.EmailConfirmed = true;
+        demoUser.LockoutEnabled = false;
+        await users.UpdateAsync(demoUser);
+
+        // 以展示帳號的身分操作（沒有 HTTP 請求，自己組出「目前使用者」相關的服務）
+        var me = new SeedUser(registered.UserId);
+        var workspace = ActivatorUtilities.CreateInstance<CurrentWorkspace>(services, me);
+        var audit = ActivatorUtilities.CreateInstance<AuditLog>(services, me, workspace);
         var accountRepo = services.GetRequiredService<ILineOfficialAccountRepository>();
         var access = new OfficialAccountAccess(me, accountRepo);
-        var accounts = new OfficialAccountService(me, services.GetRequiredService<IUserProfileRepository>(), accountRepo, line);
+        var accounts = ActivatorUtilities.CreateInstance<OfficialAccountService>(services, workspace, (IOfficialAccountAccess)access, (IAuditLog)audit);
+        var team = ActivatorUtilities.CreateInstance<WorkspaceService>(services, me, workspace, (IAuditLog)audit);
+
+        var line = services.GetRequiredService<ILineClient>();
+        var store = services.GetRequiredService<FakeLineStore>();
         var menuRepo = services.GetRequiredService<IRichMenuRepository>();
         var richMenus = new RichMenuService(line, access, menuRepo);
         var time = services.GetRequiredService<TimeProvider>();
@@ -50,8 +71,10 @@ public static class DemoSeeder
             access, time, services.GetRequiredService<DemoWebhookLog>());
         var zone = services.GetRequiredService<ReportingTimeZone>().Zone;
 
+        var created = new List<(Guid Id, DemoData.Account Demo)>();
         foreach (var demo in DemoData.Accounts)
         {
+            store[demo.AccessToken].IsVerified = demo.Verified;
             var account = await accounts.CreateAsync(new CreateOfficialAccountInput
             {
                 ChannelName = demo.ChannelName,
@@ -59,20 +82,21 @@ public static class DemoSeeder
                 ChannelSecret = demo.ChannelSecret,
                 ChannelAccessToken = demo.AccessToken
             }, ct);
+            created.Add((account.Id, demo));
 
             foreach (var menu in demo.Menus)
             {
                 await using var image = OpenImage(menu.Image);
-                var created = await richMenus.CreateRichMenuWithImageAsync(account.Id, ToDto(menu), image, "image/jpeg", ct);
+                var richMenu = await richMenus.CreateRichMenuWithImageAsync(account.Id, ToDto(menu), image, "image/jpeg", ct);
                 if (menu.IsDefault)
-                    await richMenus.SetDefaultRichMenuAsync(account.Id, created.RichMenuId, ct);
+                    await richMenus.SetDefaultRichMenuAsync(account.Id, richMenu.RichMenuId, ct);
 
                 if (menu.Schedule is { } s)
                 {
                     var start = now.AddMinutes(s.StartAfterMinutes);
                     await schedules.CreateAsync(account.Id, new CreateRichMenuScheduleInput
                     {
-                        RichMenuId = created.RichMenuId,
+                        RichMenuId = richMenu.RichMenuId,
                         StartTime = start,
                         EndTime = start.AddMinutes(s.DurationMinutes)
                     }, ct);
@@ -87,6 +111,23 @@ public static class DemoSeeder
         while (await processor.ProcessPendingAsync(500, ct) > 0)
         {
         }
+
+        // 假 LINE 的好友名單＝目前追蹤中的好友＋幾位「綁定前加好友、之後沒互動」的人；再跑新增帳號時排好的匯入工作
+        var db = services.GetRequiredService<ApplicationDbContext>();
+        foreach (var (id, demo) in created)
+        {
+            var following = await db.LineFriends.AsNoTracking()
+                .Where(f => f.AccountId == id && f.Status == LineFriendStatus.Following)
+                .Select(f => f.LineUserId).ToListAsync(ct);
+            var silent = Enumerable.Range(1, demo.SilentFollowers).Select(i => $"U{demo.ChannelId}{i:D22}");
+            store[demo.AccessToken].AddFollowers(following.Concat(silent));
+        }
+        var runner = services.GetRequiredService<IJobRunner>();
+        while (await runner.RunDueAsync(10, ct) > 0)
+        {
+        }
+
+        await team.InviteAsync(new InviteMemberInput { Email = DemoData.InvitedStaffEmail, Role = WorkspaceRole.Member }, ct);
     }
 
     private static RichMenuDTO ToDto(DemoData.Menu m) => new()

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using LineConsole.Application;
 using LineConsole.Application.Common.Interfaces;
 using LineConsole.Infrastructure;
@@ -29,7 +30,9 @@ builder.Host.UseSerilog((context, services, configuration) =>
     SerilogConfigurator.Configure(configuration, jsonToConsole: mode == AppMode.Live));
 
 #region 服務
-builder.Services.AddControllers();
+// 列舉（角色、狀態）在 JSON 裡用文字表示，例如 "Admin"，前端好讀
+builder.Services.AddControllers()
+    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -62,6 +65,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(jwtSettings.Key)
         };
+        // 瀏覽器用 httpOnly Cookie（見 SessionCookie）；每個請求比對安全戳記，改密碼後舊的登入立刻失效
+        options.Events = SessionCookie.Events();
     });
 
 // 預設所有 API 都要登入；不用登入的（登入、註冊、系統資訊、前端頁面）個別標 AllowAnonymous
@@ -108,7 +113,9 @@ app.UseRouting();
 app.UseRateLimiter();
 
 app.UseMiddleware<ApiExceptionMiddleware>();
+app.UseMiddleware<CsrfProtectionMiddleware>();
 app.UseAuthentication();
+app.UseMiddleware<SessionRefreshMiddleware>();
 app.UseAuthorization();
 
 app.MapControllers();

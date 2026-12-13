@@ -80,5 +80,30 @@ namespace LineConsole.Application.Infrastructure.Interfaces
             string accessToken,
             CancellationToken ct = default
         );
+
+        /// <summary>
+        /// 通用請求：任何 HTTP 方法、可以加標頭（例如推播的 X-Line-Retry-Key）。
+        /// 4xx、5xx 丟 <see cref="LineConsole.Application.Exceptions.LineApiException"/>（帶 LINE 回的內容）；
+        /// 但 409 不丟：推播帶重試金鑰時，409 代表「這次已經送過了」，由呼叫端當作成功。
+        /// </summary>
+        Task<LineHttpResponse> SendAsync(
+            HttpMethod method,
+            string endpoint,
+            string accessToken,
+            object? body = null,
+            IReadOnlyDictionary<string, string>? headers = null,
+            bool useDataDomain = false,
+            CancellationToken ct = default
+        );
+    }
+
+    /// <summary>LINE API 的原始回應</summary>
+    public sealed record LineHttpResponse(int StatusCode, string Body)
+    {
+        private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+        public bool IsConflict => StatusCode == 409;
+
+        public T? ReadJson<T>() => string.IsNullOrWhiteSpace(Body) ? default : System.Text.Json.JsonSerializer.Deserialize<T>(Body, Json);
     }
 }

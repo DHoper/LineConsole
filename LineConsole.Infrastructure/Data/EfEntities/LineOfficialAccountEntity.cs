@@ -12,6 +12,10 @@ public class LineOfficialAccountEntity
     public Guid Id { get; set; } // 官方帳號主鍵 ID
 
     [Required]
+    [Column("workspace_id")]
+    public Guid WorkspaceId { get; set; } // 所屬工作區（權限看這個）
+
+    [Required]
     [Column("user_profile_id")]
     public Guid UserProfileId { get; set; } // 綁定的使用者個人資料 ID（對應 user_profiles.id）
 
@@ -36,6 +40,16 @@ public class LineOfficialAccountEntity
     [Column("basic_id")]
     public string? BasicId { get; set; } // LINE 的 @ID
 
+    [Column("webhook_status")]
+    public LineConsole.Domain.Entities.WebhookSetupStatus WebhookStatus { get; set; }
+
+    [MaxLength(500)]
+    [Column("webhook_message")]
+    public string? WebhookMessage { get; set; }
+
+    [Column("webhook_checked_at")]
+    public DateTime? WebhookCheckedAt { get; set; }
+
     [Required]
     [Column("created_at")]
     public DateTime CreatedAt { get; set; } // 建立時間
@@ -43,6 +57,9 @@ public class LineOfficialAccountEntity
     [Required]
     [Column("updated_at")]
     public DateTime UpdatedAt { get; set; } // 最後更新時間
+
+    [ForeignKey(nameof(WorkspaceId))]
+    public virtual Saas.WorkspaceEntity? Workspace { get; set; }
 
     [ForeignKey("UserProfileId")]
     public virtual UserProfileEntity? UserProfile { get; set; } // 所屬後台使用者（optional）

@@ -36,7 +36,11 @@ export default function AddAccountDialog({ trigger }: { trigger: React.ReactNode
                 onSuccess: (res) => {
                     if (res.data) {
                         setAccountId(res.data.id);
-                        toast.success(`已綁定「${res.data.channelName}」`);
+                        toast.success(
+                            res.data.webhookStatus === 'Configured'
+                                ? `已綁定「${res.data.channelName}」，Webhook 也設定好了`
+                                : `已綁定「${res.data.channelName}」`,
+                        );
                     }
                     setForm(EMPTY);
                     setOpen(false);
@@ -54,12 +58,12 @@ export default function AddAccountDialog({ trigger }: { trigger: React.ReactNode
                 </DialogHeader>
 
                 <p className="text-sm text-muted-foreground">
-                    在 LINE Developers 後台的 Messaging API 頁面可以找到這些值。送出後會先向 LINE 驗證 Access Token，
+                    在 LINE Developers 後台可以找到這些值。送出後會先向 LINE 驗證 Access Token，再自動設定 Webhook、匯入現有好友。
                     憑證加密存放，之後不會再顯示。
                 </p>
                 {demo && (
                     <p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
-                        展示模式：LINE 是模擬的，欄位隨便填就能綁定；Access Token 用 invalid 開頭，可以看 LINE 拒絕時的樣子。
+                        展示模式：LINE 是模擬的，Channel ID 填任意數字、其他欄位隨便填就能綁定；Access Token 用 invalid 開頭，可以看 LINE 拒絕時的樣子。
                     </p>
                 )}
 
@@ -70,7 +74,7 @@ export default function AddAccountDialog({ trigger }: { trigger: React.ReactNode
                     </div>
                     <div className="space-y-1">
                         <Label htmlFor="channelId">Channel ID</Label>
-                        <Input id="channelId" value={form.channelId} onChange={set('channelId')} />
+                        <Input id="channelId" inputMode="numeric" placeholder="例如 2001234567" value={form.channelId} onChange={set('channelId')} />
                     </div>
                     <div className="space-y-1">
                         <Label htmlFor="channelSecret">Channel Secret</Label>

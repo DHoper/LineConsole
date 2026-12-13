@@ -149,6 +149,73 @@ public sealed partial class FakeLineClient : ILineClient
         throw NotFound(path);
     }
 
+    public async Task<LineHttpResponse> SendAsync(HttpMethod method, string endpoint, string accessToken, object? body = null,
+        IReadOnlyDictionary<string, string>? headers = null, bool useDataDomain = false, CancellationToken ct = default)
+    {
+        var channel = Channel(accessToken);
+        var (path, query) = SplitQuery(endpoint);
+
+        // Webhook 網址：設定、查詢、測試連線
+        if (path == "/v2/bot/channel/webhook/endpoint" && method == HttpMethod.Put)
+        {
+            var url = (string?)ToJsonObject(body)["endpoint"];
+            if (string.IsNullOrWhiteSpace(url) || !url.StartsWith("https://", StringComparison.Ordinal))
+                throw BadRequest("Invalid webhook endpoint URL");
+            channel.WebhookEndpoint = url;
+            return Ok(new JsonObject());
+        }
+        if (path == "/v2/bot/channel/webhook/endpoint" && method == HttpMethod.Get)
+            return Ok(new JsonObject { ["endpoint"] = channel.WebhookEndpoint ?? "", ["active"] = channel.WebhookEndpoint is not null });
+        if (path == "/v2/bot/channel/webhook/test" && method == HttpMethod.Post)
+        {
+            var ok = channel.WebhookEndpoint?.Contains("/api/webhooks/line/", StringComparison.Ordinal) == true;
+            return Ok(new JsonObject
+            {
+                ["success"] = ok,
+                ["timestamp"] = DateTimeOffset.UtcNow.ToString("O"),
+                ["statusCode"] = ok ? 200 : 404,
+                ["reason"] = ok ? "OK" : "Not Found",
+                ["detail"] = ok ? "200" : "404"
+            });
+        }
+
+        // 好友名單：一次最多 1000 筆，用 next 翻頁；未認證帳號 403
+        if (path == "/v2/bot/followers/ids" && method == HttpMethod.Get)
+        {
+            if (!channel.IsVerified)
+                throw new LineApiException("LINE API 回傳錯誤", HttpStatusCode.Forbidden,
+                    JsonSerializer.Serialize(new { message = "Access to this API is not available for your account" }));
+            var limit = Math.Clamp(int.TryParse(query.GetValueOrDefault("limit"), out var l) ? l : 300, 1, 1000);
+            var start = int.TryParse(query.GetValueOrDefault("start"), out var st) ? st : 0;
+            var all = channel.Followers;
+            var page = all.Skip(start).Take(limit).ToList();
+            var result = new JsonObject { ["userIds"] = new JsonArray(page.Select(x => (JsonNode)x).ToArray()) };
+            if (start + limit < all.Count) result["next"] = (start + limit).ToString();
+            return Ok(result);
+        }
+
+        if (method == HttpMethod.Get)
+        {
+            var node = await GetJsonAsync<JsonNode>(endpoint, accessToken, useDataDomain, ct);
+            return new LineHttpResponse(200, node?.ToJsonString() ?? "{}");
+        }
+
+        throw NotFound(path);
+    }
+
+    private static LineHttpResponse Ok(JsonNode body) => new(200, body.ToJsonString());
+
+    private static (string Path, Dictionary<string, string> Query) SplitQuery(string endpoint)
+    {
+        var normalized = Normalize(endpoint);
+        var q = normalized.IndexOf('?');
+        if (q < 0) return (normalized, new Dictionary<string, string>());
+        var query = normalized[(q + 1)..].Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Split('=', 2))
+            .ToDictionary(p => Uri.UnescapeDataString(p[0]), p => p.Length > 1 ? Uri.UnescapeDataString(p[1]) : "");
+        return (normalized[..q], query);
+    }
+
     /// <summary>LINE 的主要檢查：尺寸、名稱、聊天列文字長度、區塊不能超出圖片</summary>
     private static void Validate(JsonObject menu)
     {

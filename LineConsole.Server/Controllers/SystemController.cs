@@ -1,4 +1,6 @@
+using LineConsole.Application.Common.Interfaces;
 using LineConsole.Infrastructure;
+using LineConsole.Infrastructure.Email;
 using LineConsole.Infrastructure.Demo;
 using LineConsole.Server.Models.Api;
 using Microsoft.AspNetCore.Authorization;
@@ -14,10 +16,12 @@ public class SystemController : ControllerBase
 {
     private readonly RuntimeInfo _runtime;
     private readonly string _version;
+    private readonly bool _emailOutbox;
 
-    public SystemController(RuntimeInfo runtime, IConfiguration configuration)
+    public SystemController(RuntimeInfo runtime, IConfiguration configuration, IEmailSender email)
     {
         _runtime = runtime;
+        _emailOutbox = email is OutboxEmailSender;
         // 建置映像檔時寫入的版本（git commit），部署流程用它確認新版已經上線
         _version = configuration["LineConsole:Version"] is { Length: > 0 } v ? v : "dev";
     }
@@ -26,12 +30,14 @@ public class SystemController : ControllerBase
     public ApiResponse<SystemInfo> GetInfo() => ApiResponse<SystemInfo>.SuccessResponse(new SystemInfo(
         _runtime.Mode.ToString(),
         _version,
-        _runtime.Mode == AppMode.Demo ? new DemoAccount(DemoData.Email, DemoData.Password) : null));
+        _runtime.Mode == AppMode.Demo ? new DemoAccount(DemoData.Email, DemoData.Password) : null,
+        _emailOutbox));
 }
 
 /// <param name="Mode">Demo 或 Live</param>
 /// <param name="Version">程式版本（git commit）；本機開發是 dev</param>
 /// <param name="DemoAccount">展示模式才有：公開的展示帳號</param>
-public sealed record SystemInfo(string Mode, string Version, DemoAccount? DemoAccount);
+/// <param name="EmailOutbox">信不會真的寄出（展示、開發）：前端顯示「查看寄出的信」</param>
+public sealed record SystemInfo(string Mode, string Version, DemoAccount? DemoAccount, bool EmailOutbox);
 
 public sealed record DemoAccount(string Email, string Password);

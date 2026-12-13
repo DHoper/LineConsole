@@ -1,4 +1,4 @@
-﻿namespace LineConsole.Domain.Entities;
+namespace LineConsole.Domain.Entities;
 
 public enum LineFriendStatus
 {
@@ -37,6 +37,21 @@ public class LineFriend
         LineUserId = lineUserId,
         Status = LineFriendStatus.Following,
         FollowedAt = occurredAt,
+        LastStatusEventAt = DateTime.MinValue,
+        CreatedAt = nowUtc
+    };
+
+    /// <summary>
+    /// 從 LINE 的好友名單匯入（綁定前就加好友的人）。不知道實際加入時間，先記成匯入的時間；
+    /// 狀態事件時間設成最小值，之後收到的任何 follow／unfollow 事件都會套用。
+    /// </summary>
+    public static LineFriend Imported(Guid accountId, string lineUserId, DateTime nowUtc) => new()
+    {
+        Id = Guid.NewGuid(),
+        LineOfficialAccountId = accountId,
+        LineUserId = lineUserId,
+        Status = LineFriendStatus.Following,
+        FollowedAt = nowUtc,
         LastStatusEventAt = DateTime.MinValue,
         CreatedAt = nowUtc
     };

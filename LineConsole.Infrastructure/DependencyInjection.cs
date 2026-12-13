@@ -1,20 +1,26 @@
+using LineConsole.Application.Audit;
 using LineConsole.Application.Common.Interfaces;
 using LineConsole.Application.Friends;
 using LineConsole.Application.Infrastructure.Interfaces;
+using LineConsole.Application.Jobs;
 using LineConsole.Application.LineOfficialAccounts.Interfaces;
 using LineConsole.Application.RichMenus.Interfaces;
 using LineConsole.Application.UserProfiles.Interfaces;
 using LineConsole.Application.Webhooks;
+using LineConsole.Application.Workspaces;
 using LineConsole.Infrastructure.Data;
 using LineConsole.Infrastructure.Data.Repositories;
 using LineConsole.Infrastructure.Demo;
 using LineConsole.Infrastructure.Demo.FakeLine;
+using LineConsole.Infrastructure.Email;
 using LineConsole.Infrastructure.ExternalClients;
 using LineConsole.Infrastructure.Http;
 using LineConsole.Infrastructure.Identity;
+using LineConsole.Infrastructure.Jobs;
 using LineConsole.Infrastructure.Scheduling;
 using LineConsole.Infrastructure.Security;
 using LineConsole.Infrastructure.Webhooks;
+using LineConsole.Infrastructure.Workspaces;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -75,18 +81,52 @@ public static class DependencyInjection
         services.AddHealthChecks().AddDbContextCheck<ApplicationDbContext>("database", tags: ["ready"]);
 
         // 身分驗證（ASP.NET Identity，資料存在同一個資料庫）
+        // 密碼至少 8 碼、要有數字；錯 5 次鎖 15 分鐘
         services.AddIdentityCore<ApplicationUser>(options =>
             {
                 options.Password.RequireNonAlphanumeric = false;
                 options.Password.RequireUppercase = false;
                 options.Password.RequireLowercase = false;
                 options.Password.RequireDigit = true;
-                options.Password.RequiredLength = 6;
+                options.Password.RequiredLength = 8;
+                options.User.RequireUniqueEmail = true;
+                options.Lockout.AllowedForNewUsers = true;
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             })
             .AddRoles<IdentityRole>()
             .AddEntityFrameworkStores<ApplicationDbContext>()
             .AddSignInManager()
-            .AddDefaultTokenProviders();
+            .AddDefaultTokenProviders()
+            .AddErrorDescriber<ChineseIdentityErrorDescriber>();
+        // 驗證信、重設密碼連結 24 小時內有效
+        services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromHours(24));
+
+        services.AddMemoryCache();
+        services.AddSingleton<SecurityStampCache>();
+        services.AddSingleton(new AuthOptions(configuration.GetValue("LineConsole:Auth:RequireConfirmedEmail", mode == AppMode.Live)));
+
+        // 寄信：正式模式用 AWS SES；其他模式（或設定 LineConsole:Email:Provider=outbox）存在記憶體，展示模式畫面上看得到
+        services.AddSingleton<IPublicUrl, PublicUrl>();
+        services.AddSingleton<DevEmailOutbox>();
+        var emailProvider = configuration["LineConsole:Email:Provider"] ?? (mode == AppMode.Live ? "ses" : "outbox");
+        if (string.Equals(emailProvider, "ses", StringComparison.OrdinalIgnoreCase))
+            services.AddSingleton<IEmailSender, SesEmailSender>();
+        else
+            services.AddSingleton<IEmailSender, OutboxEmailSender>();
+
+        // 工作區、團隊、操作紀錄
+        services.AddScoped<ICurrentWorkspace, CurrentWorkspace>();
+        services.AddScoped<WorkspaceService>();
+        services.AddScoped<IWorkspaceService>(sp => sp.GetRequiredService<WorkspaceService>());
+        services.AddScoped<IWorkspaceProvisioning>(sp => sp.GetRequiredService<WorkspaceService>());
+        services.AddScoped<IAuditLog, AuditLog>();
+
+        // 背景工作佇列（存在資料庫）
+        services.AddSingleton<JobSignal>();
+        services.AddScoped<IJobQueue, JobQueue>();
+        services.AddScoped<IJobRunner, JobRunner>();
+        services.AddHostedService<JobWorker>();
 
         // 加密官方帳號憑證用的金鑰存在資料庫：容器重開、換機器都還解得開
         services.AddDataProtection()

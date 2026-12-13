@@ -38,6 +38,12 @@ public interface IFriendRepository
     Task<(List<LineFriend> Items, int Total)> SearchAsync(Guid lineOfficialAccountId, LineFriendStatus? status, string? keyword, int skip, int take, CancellationToken ct = default);
 
     Task<(int Following, int Blocked)> CountAsync(Guid lineOfficialAccountId, CancellationToken ct = default);
+
+    /// <summary>這些 LINE userId 裡，哪些已經在好友名單（匯入時跳過）</summary>
+    Task<HashSet<string>> FindExistingAsync(Guid lineOfficialAccountId, IReadOnlyCollection<string> lineUserIds, CancellationToken ct = default);
+
+    /// <summary>一次新增多筆（匯入用）</summary>
+    Task AddRangeAsync(IReadOnlyCollection<LineFriend> friends, CancellationToken ct = default);
 }
 
 /// <summary>LINE 的 GET /v2/bot/profile/{userId} 回應</summary>

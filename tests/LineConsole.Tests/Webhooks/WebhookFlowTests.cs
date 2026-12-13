@@ -56,7 +56,7 @@ public sealed class WebhookFlowTests : IClassFixture<WebhookFlowTests.App>
     public WebhookFlowTests(App app)
     {
         _app = app;
-        _client = app.CreateClient();
+        _client = app.CreateApiClient();
     }
 
     // ---------- 驗簽 ----------

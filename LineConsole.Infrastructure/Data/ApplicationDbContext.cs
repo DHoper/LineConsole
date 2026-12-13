@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using LineConsole.Infrastructure.Data.EfEntities;
+using LineConsole.Infrastructure.Data.EfEntities.Saas;
 using LineConsole.Infrastructure.Identity;
 
 namespace LineConsole.Infrastructure.Data;
@@ -40,6 +41,21 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IDataPro
     /// <summary>Webhook 收件匣</summary>
     public DbSet<LineWebhookEventEntity> LineWebhookEvents { get; set; } = null!;
 
+    /// <summary>工作區（店家）</summary>
+    public DbSet<WorkspaceEntity> Workspaces { get; set; } = null!;
+
+    /// <summary>工作區成員</summary>
+    public DbSet<WorkspaceMemberEntity> WorkspaceMembers { get; set; } = null!;
+
+    /// <summary>成員邀請</summary>
+    public DbSet<WorkspaceInvitationEntity> WorkspaceInvitations { get; set; } = null!;
+
+    /// <summary>操作紀錄</summary>
+    public DbSet<AuditLogEntity> AuditLogs { get; set; } = null!;
+
+    /// <summary>背景工作佇列</summary>
+    public DbSet<BackgroundJobEntity> BackgroundJobs { get; set; } = null!;
+
     /// <summary>ASP.NET Data Protection 的金鑰</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
 
@@ -56,6 +72,26 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IDataPro
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        // ---------- 工作區 ----------
+        // 角色存文字（Owner/Admin/Member），資料庫裡直接看得懂
+        builder.Entity<WorkspaceMemberEntity>().Property(x => x.Role).HasConversion<string>();
+        builder.Entity<WorkspaceInvitationEntity>().Property(x => x.Role).HasConversion<string>();
+        // 一個人在同一個工作區只會有一筆
+        builder.Entity<WorkspaceMemberEntity>()
+            .HasIndex(x => new { x.WorkspaceId, x.UserProfileId }).IsUnique();
+        builder.Entity<WorkspaceMemberEntity>().HasIndex(x => x.UserProfileId);
+        builder.Entity<WorkspaceInvitationEntity>().HasIndex(x => x.TokenHash).IsUnique();
+        builder.Entity<WorkspaceInvitationEntity>().HasIndex(x => new { x.WorkspaceId, x.Email });
+        builder.Entity<AuditLogEntity>().HasIndex(x => new { x.WorkspaceId, x.CreatedAt });
+        // 背景服務找「該做了」的工作
+        builder.Entity<BackgroundJobEntity>().HasIndex(x => new { x.Status, x.RunAfter });
+        builder.Entity<BackgroundJobEntity>().HasIndex(x => new { x.AccountId, x.Type, x.CreatedAt });
+
+        // 同一個 LINE 官方帳號只能被一個工作區綁定（LINE 一個頻道只有一個 Webhook 網址）
+        builder.Entity<LineOfficialAccountEntity>().HasIndex(x => x.ChannelId).IsUnique();
+        builder.Entity<LineOfficialAccountEntity>().HasIndex(x => x.WorkspaceId);
+        builder.Entity<LineOfficialAccountEntity>().Property(x => x.WebhookStatus).HasConversion<string>().HasMaxLength(20);
 
         // 用 LINE 的選單 ID 找本地紀錄（刪除、排程都會用到）
         builder.Entity<RichMenuEntity>()

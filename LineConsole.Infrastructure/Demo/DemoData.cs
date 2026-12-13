@@ -1,4 +1,4 @@
-﻿namespace LineConsole.Infrastructure.Demo;
+namespace LineConsole.Infrastructure.Demo;
 
 /// <summary>
 /// 展示模式的初始資料。帳密會顯示在登入頁和 README：這是公開的展示帳號，資料都是假的。
@@ -23,7 +23,15 @@ public static class DemoData
     /// </summary>
     public sealed record Audience(int ExistingFriends, int WeekdayFollows, int WeekendFollows, double DailyChurn, int CampaignDaysAgo, int Seed);
 
-    public sealed record Account(string ChannelName, string ChannelId, string AccessToken, string ChannelSecret, Menu[] Menus, Audience Audience);
+    /// <param name="SilentFollowers">綁定前就加好友、之後都沒互動的人：只有「匯入好友」才找得到（展示匯入功能）</param>
+    /// <param name="Verified">認證帳號才能用好友名單 API；未認證的帳號匯入會失敗（展示失敗時的說明）</param>
+    public sealed record Account(string ChannelName, string ChannelId, string AccessToken, string ChannelSecret, Menu[] Menus, Audience Audience,
+        int SilentFollowers = 0, bool Verified = true);
+
+    public const string WorkspaceName = "LineConsole 示範店家";
+
+    /// <summary>展示用的待接受邀請（團隊頁面有東西看）</summary>
+    public const string InvitedStaffEmail = "staff@example.com";
 
     private const int W = 2500, H = 1686, Half = 843;
 
@@ -52,7 +60,7 @@ public static class DemoData
                 new(1250, 0, 1250, Half, "message", Text: "我的優惠券"),
                 new(1250, Half, 1250, Half, "message", Text: "邀請好友"),
             ]),
-        ], new Audience(ExistingFriends: 120, WeekdayFollows: 4, WeekendFollows: 9, DailyChurn: 0.012, CampaignDaysAgo: 9, Seed: 11)),
+        ], new Audience(ExistingFriends: 120, WeekdayFollows: 4, WeekendFollows: 9, DailyChurn: 0.012, CampaignDaysAgo: 9, Seed: 11), SilentFollowers: 18),
         new("LineConsole 選物店", "2000000002", "demo-token-shop", "demo-secret-shop",
         [
             new("shop-main", "選物店主選單", "逛逛選物店", W, H, IsDefault: true,
@@ -68,6 +76,6 @@ public static class DemoData
                 new(833, 0, 833, Half, "message", Text: "免運門檻"),
                 new(1666, 0, 834, Half, "message", Text: "滿額贈"),
             ], Schedule: new(StartAfterMinutes: 7 * 24 * 60, DurationMinutes: 3 * 24 * 60)),
-        ], new Audience(ExistingFriends: 45, WeekdayFollows: 2, WeekendFollows: 4, DailyChurn: 0.02, CampaignDaysAgo: 20, Seed: 23)),
+        ], new Audience(ExistingFriends: 45, WeekdayFollows: 2, WeekendFollows: 4, DailyChurn: 0.02, CampaignDaysAgo: 20, Seed: 23), Verified: false),
     ];
 }

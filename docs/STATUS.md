@@ -2,27 +2,41 @@
 
 更新：2026-12-13
 
+## 做法（使用者決定的）
+
+**先在本機把功能全部做完，再上 AWS。** 每個里程碑在本機寫好、測好，推到 GitHub 開發分支保存；不部署、不建雲端資源、不花錢。功能都做完、使用者同意後，才做 M5（建主機、第一次部署）。
+
 ## 程式
 
-- 分支 `claude/clever-hopper-23di4o` = `revamp`（M0–M3）＋ `main` 的 robots.txt/_headers ＋ **M4 正式環境地基**。還沒合併進 `main`。
-- 測試：88 個（SQLite），同一套也在 PostgreSQL 17 上跑過全部通過；CI 兩種都跑。
-- 功能：註冊登入、多個官方帳號、圖文選單＋排程、Webhook、好友名單、概覽儀表板。展示模式可以一行指令啟動。
+- 分支 `claude/clever-hopper-23di4o`：`revamp`（M0–M3）＋ M4 正式環境地基 ＋ **M6 店家帳號與團隊**。還沒合併進 `main`。
+- 測試：109 個，SQLite 和 PostgreSQL 都全部通過；前端型別檢查、建置都過。用無頭瀏覽器實際走過：展示帳號登入、團隊頁、邀請員工→員工用邀請連結註冊→員工看不到管理功能、新店家註冊後的引導、忘記密碼、帳號設定、登出。
+- 功能：
+  - 註冊（Email 驗證）、登入（cookie）、忘記密碼、改密碼、登出所有裝置、錯 5 次鎖 15 分鐘。
+  - 店家工作區、邀請員工、三種角色、切換店家、操作紀錄。
+  - 多個官方帳號（綁定時自動設定 Webhook、匯入既有好友）、圖文選單＋排程、Webhook、好友名單、概覽儀表板。
+  - 展示模式一行指令啟動，信放在 `/demo/emails`。
+- 端對端測試（展示帳號登入 → 建圖文選單 → 排程）用 Chromium 重跑過，通過。
 
 ## 雲端
 
 - 還沒有任何 LineConsole 的雲端資源。
-- 藍圖在 `DHoper/protogonos-infra` 分支 `infra/lineconsole`（共用主機 EC2 t4g.small，PostgreSQL 裝在上面、每天備份到 S3；加上 CloudFront、ECR、S3、SES），約 US$22–23/月。主機上的設定在本機用 Docker 預演過（程式連資料庫、備份還原都正常）。**等使用者同意後推上去、核准。**
+- 藍圖在 `DHoper/protogonos-infra` 分支 `infra/lineconsole`（只在本機，**沒推**）：共用主機 EC2 t4g.small，PostgreSQL 裝在上面、每天備份到 S3；加上 CloudFront、ECR、S3、SES，約 US$22–23/月。M6 需要的網址（`LineConsole/PublicUrl`）和寄信權限藍圖裡已經有，不用改。
 - 自動部署 `.github/workflows/deploy.yml` 已寫好，repo 變數 `DEPLOY_ENABLED` 還沒設，所以不會跑。
 
 ## 下一步
 
-1. M5 AWS 上線：照 [DEPLOY.md](DEPLOY.md)。
-2. M6 SaaS 帳號基礎（工作區多租戶、團隊、Email 驗證、新手引導自動設定 Webhook）。
-3. 之後依 [PLAN.md](PLAN.md) 的 M7–M11。
+1. **M7 標籤＋分眾**：標籤管理、手動貼標、CSV 匯入、自動貼標（點圖文選單、關鍵字、加入來源）、分眾條件與人數預估、依分眾顯示不同圖文選單（用 M6 的背景工作佇列分批綁定）。
+2. M8 推播 → M9 自動回覆 → M10 方案與綠界收款（M6 留了 `EnsureSeatAvailableAsync` 給成員數上限）→ M11 官網與條款頁。
+3. 全部做完、使用者同意後：M5 上 AWS（[DEPLOY.md](DEPLOY.md)），用自己的官方帳號實測。
+
+## 已知的小問題
+
+- 展示模式啟動時會先寄一封驗證信給展示帳號，再把它標成已驗證（無害，只是信箱裡多一封）。
+- PostgreSQL 測試每個測試主機開一個 `lc_test_*` 資料庫，跑完不會自己刪（CI 每次是新的不影響；本機要自己清）。
 
 ## 使用者待辦（只有本人能做）
 
-- 同意並核准 `infra/lineconsole`；Cloudflare 加 DNS；設 `DEPLOY_ENABLED`。
+- 功能做完後：同意並核准 `infra/lineconsole`；Cloudflare 加 DNS；設 `DEPLOY_ENABLED`。
 - 決定預算警示（目前 US$20/月）要不要調高。
 - AWS 免費方案 2027-01-16 到期前升級付費。
-- 綠界特約商店申請（M10 前）。
+- 綠界特約商店申請（M10 前，要公司或行號）。

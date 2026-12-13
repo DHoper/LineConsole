@@ -1,4 +1,4 @@
-﻿using System.IdentityModel.Tokens.Jwt;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.IdentityModel.Tokens;
 using LineConsole.Application.Common.Interfaces;
@@ -12,6 +12,8 @@ namespace LineConsole.Infrastructure.Security;
 /// </summary>
 public class JwtTokenGenerator : ITokenGenerator
 {
+    public const string SecurityStampClaim = "sst";
+
     private readonly JwtSettings _settings;
 
     public JwtTokenGenerator(JwtSettings settings)
@@ -28,7 +30,9 @@ public class JwtTokenGenerator : ITokenGenerator
         {
             new(JwtRegisteredClaimNames.Sub, payload.UserId.ToString()),
             new(JwtRegisteredClaimNames.Email, payload.Email),
-            new(ClaimTypes.Role, payload.Role)
+            new(ClaimTypes.Role, payload.Role),
+            // 安全戳記：每個請求比對資料庫裡目前的值，不一樣就代表改過密碼或登出所有裝置，這張憑證作廢
+            new(SecurityStampClaim, payload.SecurityStamp)
         };
 
         var credentials = new SigningCredentials(new SymmetricSecurityKey(_settings.Key), SecurityAlgorithms.HmacSha256);

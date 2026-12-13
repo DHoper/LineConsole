@@ -17,7 +17,7 @@ services:
 
   db:
     profiles: [live]
-    image: postgres:17-alpine   # 跟雲端 RDS 同一個大版本
+    image: postgres:17-alpine   # 跟雲端主機上的資料庫同一個大版本
     environment:
       POSTGRES_DB: lineconsole
       POSTGRES_USER: lineconsole
@@ -45,6 +45,9 @@ services:
       Jwt__Key: ${JWT_KEY:-}
       Seed__AdminEmail: ${ADMIN_EMAIL:-}
       Seed__AdminPassword: ${ADMIN_PASSWORD:-}
+      # 本機沒有 AWS 寄信服務：信（驗證、忘記密碼、邀請）放在程式裡，打開 http://localhost:8081/demo/emails 看
+      LineConsole__Email__Provider: outbox
+      LineConsole__PublicUrl: http://localhost:8081
 
 volumes:
   pg-data:

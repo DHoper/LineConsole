@@ -89,6 +89,18 @@ public class ExternalHttpClient : IExternalHttpClient
         await EnsureSuccessWithContentAsync(response, cancellationToken);
     }
 
+    public async Task<(int StatusCode, string Body)> SendRawAsync(HttpMethod method, string url, object? data, Dictionary<string, string>? headers = null, CancellationToken cancellationToken = default)
+    {
+        using var request = new HttpRequestMessage(method, url);
+        if (data is not null)
+            request.Content = new StringContent(JsonSerializer.Serialize(data, _jsonOptions), Encoding.UTF8, "application/json");
+        AddHeaders(request, headers);
+
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        return ((int)response.StatusCode, body);
+    }
+
     private static void AddHeaders(HttpRequestMessage request, Dictionary<string, string>? headers)
     {
         if (headers == null) return;

@@ -1,4 +1,4 @@
-﻿using LineConsole.Application.RichMenus;
+using LineConsole.Application.RichMenus;
 using LineConsole.Application.RichMenus.Models;
 using LineConsole.Domain.Entities;
 using LineConsole.Infrastructure.Data;
@@ -44,10 +44,10 @@ public sealed class RichMenuScheduleRunnerTests : IDisposable
 
     private async Task<Guid> AccountAsync(string token)
     {
-        var profileId = Guid.NewGuid();
-        _db.UserProfiles.Add(new UserProfileEntity { Id = profileId, IdentityUserId = "u-" + profileId, DisplayName = "測試", CreatedAt = T0, UpdatedAt = T0 });
+        var profileId = TestData.AddProfile(_db, "u-" + Guid.NewGuid(), T0);
+        var workspaceId = TestData.AddWorkspace(_db, profileId, now: T0);
         await _db.SaveChangesAsync(Ct);
-        var account = LineOfficialAccount.Create(profileId, "ch-" + profileId, "secret", token, "測試帳號");
+        var account = LineOfficialAccount.Create(workspaceId, profileId, "ch-" + profileId, "secret", token, "測試帳號");
         await _accounts.AddAsync(account, Ct);
         return account.Id;
     }

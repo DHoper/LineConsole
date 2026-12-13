@@ -53,6 +53,49 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "audit_logs",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    workspace_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    actor_profile_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    actor_email = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: true),
+                    action = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    target = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
+                    detail = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: true),
+                    ip_address = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
+                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_audit_logs", x => x.id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "background_jobs",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    type = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    payload = table.Column<string>(type: "text", nullable: false),
+                    workspace_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    account_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    status = table.Column<int>(type: "integer", nullable: false),
+                    attempts = table.Column<int>(type: "integer", nullable: false),
+                    max_attempts = table.Column<int>(type: "integer", nullable: false),
+                    run_after = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    locked_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    result = table.Column<string>(type: "text", nullable: true),
+                    last_error = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: true),
+                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    completed_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_background_jobs", x => x.id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "DataProtectionKeys",
                 columns: table => new
                 {
@@ -144,6 +187,20 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_user_profiles", x => x.id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "workspaces",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    updated_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_workspaces", x => x.id);
                 });
 
             migrationBuilder.CreateTable(
@@ -312,12 +369,16 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
+                    workspace_id = table.Column<Guid>(type: "uuid", nullable: false),
                     user_profile_id = table.Column<Guid>(type: "uuid", nullable: false),
                     channel_id = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
                     channel_name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
                     channel_secret = table.Column<string>(type: "text", nullable: false),
                     channel_access_token = table.Column<string>(type: "text", nullable: false),
                     basic_id = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: true),
+                    webhook_status = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    webhook_message = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
+                    webhook_checked_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     updated_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
                 },
@@ -328,6 +389,65 @@ namespace LineConsole.Infrastructure.Data.Migrations
                         name: "FK_line_official_accounts_user_profiles_user_profile_id",
                         column: x => x.user_profile_id,
                         principalTable: "user_profiles",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_line_official_accounts_workspaces_workspace_id",
+                        column: x => x.workspace_id,
+                        principalTable: "workspaces",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "workspace_invitations",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    workspace_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    email = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
+                    role = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    token_hash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    invited_by_profile_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    expires_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    accepted_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    revoked_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_workspace_invitations", x => x.id);
+                    table.ForeignKey(
+                        name: "FK_workspace_invitations_workspaces_workspace_id",
+                        column: x => x.workspace_id,
+                        principalTable: "workspaces",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "workspace_members",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    workspace_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    user_profile_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    role = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_workspace_members", x => x.id);
+                    table.ForeignKey(
+                        name: "FK_workspace_members_user_profiles_user_profile_id",
+                        column: x => x.user_profile_id,
+                        principalTable: "user_profiles",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_workspace_members_workspaces_workspace_id",
+                        column: x => x.workspace_id,
+                        principalTable: "workspaces",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Cascade);
                 });
@@ -370,15 +490,41 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "IX_audit_logs_workspace_id_created_at",
+                table: "audit_logs",
+                columns: new[] { "workspace_id", "created_at" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_background_jobs_account_id_type_created_at",
+                table: "background_jobs",
+                columns: new[] { "account_id", "type", "created_at" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_background_jobs_status_run_after",
+                table: "background_jobs",
+                columns: new[] { "status", "run_after" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_line_friends_account_id_line_user_id",
                 table: "line_friends",
                 columns: new[] { "account_id", "line_user_id" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "IX_line_official_accounts_channel_id",
+                table: "line_official_accounts",
+                column: "channel_id",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_line_official_accounts_user_profile_id",
                 table: "line_official_accounts",
                 column: "user_profile_id");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_line_official_accounts_workspace_id",
+                table: "line_official_accounts",
+                column: "workspace_id");
 
             migrationBuilder.CreateIndex(
                 name: "IX_line_rich_menu_areas_rich_menu_id",
@@ -420,6 +566,28 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 name: "IX_line_webhook_events_status_occurred_at",
                 table: "line_webhook_events",
                 columns: new[] { "status", "occurred_at" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_workspace_invitations_token_hash",
+                table: "workspace_invitations",
+                column: "token_hash",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_workspace_invitations_workspace_id_email",
+                table: "workspace_invitations",
+                columns: new[] { "workspace_id", "email" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_workspace_members_user_profile_id",
+                table: "workspace_members",
+                column: "user_profile_id");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_workspace_members_workspace_id_user_profile_id",
+                table: "workspace_members",
+                columns: new[] { "workspace_id", "user_profile_id" },
+                unique: true);
         }
 
         /// <inheritdoc />
@@ -441,6 +609,12 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 name: "AspNetUserTokens");
 
             migrationBuilder.DropTable(
+                name: "audit_logs");
+
+            migrationBuilder.DropTable(
+                name: "background_jobs");
+
+            migrationBuilder.DropTable(
                 name: "DataProtectionKeys");
 
             migrationBuilder.DropTable(
@@ -459,16 +633,25 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 name: "line_webhook_events");
 
             migrationBuilder.DropTable(
+                name: "workspace_invitations");
+
+            migrationBuilder.DropTable(
+                name: "workspace_members");
+
+            migrationBuilder.DropTable(
                 name: "AspNetRoles");
 
             migrationBuilder.DropTable(
                 name: "AspNetUsers");
 
             migrationBuilder.DropTable(
+                name: "line_rich_menus");
+
+            migrationBuilder.DropTable(
                 name: "user_profiles");
 
             migrationBuilder.DropTable(
-                name: "line_rich_menus");
+                name: "workspaces");
         }
     }
 }

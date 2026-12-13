@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Npgsql;
 
 namespace LineConsole.Tests;
@@ -32,4 +33,11 @@ public static class TestEnvironment
         var csb = new NpgsqlConnectionStringBuilder(baseConnectionString) { Database = $"lc_test_{Guid.NewGuid():N}" };
         return builder.UseSetting("ConnectionStrings:DefaultConnection", csb.ConnectionString);
     }
+
+    /// <summary>
+    /// 測試用的 HTTP 客戶端：不保存 Cookie。登入後的 Cookie 會讓之後「沒帶 token」的請求也算登入，
+    /// 大部分測試用 Bearer token 明確指定是誰；要測 Cookie 登入的測試自己開會存 Cookie 的客戶端。
+    /// </summary>
+    public static HttpClient CreateApiClient(this WebApplicationFactory<Program> app) =>
+        app.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
 }
