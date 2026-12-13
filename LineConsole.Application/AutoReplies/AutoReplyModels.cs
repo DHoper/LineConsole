@@ -20,7 +20,8 @@ public sealed record BusinessHours(List<BusinessDay> Days);
 
 /// <param name="Available">平台有沒有接上 AI（沒設定金鑰時是 false）</param>
 /// <param name="MonthlyLimit">這個工作區每月可以用幾次 AI 回覆（含測試）</param>
-public sealed record AiUsageView(bool Available, string? UnavailableReason, int UsedThisMonth, int MonthlyLimit);
+/// <param name="Provider">客人的訊息會送到哪一家 AI（給店家看的說明）</param>
+public sealed record AiUsageView(bool Available, string? UnavailableReason, int UsedThisMonth, int MonthlyLimit, string Provider);
 
 public sealed record AutoReplySettingsView(
     bool WelcomeEnabled,
@@ -175,7 +176,7 @@ public sealed record AiAnswer(string Reply, bool NeedsHuman, int InputTokens, in
 /// <summary>AI 不能用（平台沒設定金鑰、服務暫時出錯）</summary>
 public sealed class AiUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
 
-/// <summary>問 AI。正式環境接 Claude；展示模式用假的（不連網）</summary>
+/// <summary>問 AI。正式環境接 DeepSeek（預設）或 Claude；展示模式用假的（不連網）</summary>
 public interface IAiResponder
 {
     bool IsAvailable { get; }

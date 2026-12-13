@@ -6,15 +6,13 @@
 
 - **先在本機把功能全部做完，再上 AWS。** 每個里程碑在本機寫好、測好，推到 GitHub 開發分支保存；不部署、不建雲端資源、不花錢。功能都做完、使用者同意後，才做 M5（建主機、第一次部署）。
 - **方案最多兩個：一個免費、一個付費。** 價格和上限是草案（[PLAN.md](PLAN.md) 第 3 節），M10 開始前跟使用者確認。
-- **可以串 AI**（已做成 M9 的 AI 客服）。AI 用哪個模型由使用者決定，預設 Claude Opus 5.5。
+- **AI 客服預設用 DeepSeek Flash，Claude 留著當選項**（改一個設定就換）。一開始我沒先問就選了 Claude，使用者改成 DeepSeek；以後選外部服務一律先問。
 
 ## 程式
 
-- 分支 `claude/clever-hopper-23di4o`：`revamp`（M0–M3）＋ M4 正式環境地基 ＋ M6 店家帳號與團隊 ＋ M7 標籤與分眾 ＋ M8 推播 ＋ **M9 自動回覆**。還沒合併進 `main`。
-- 測試：145 個，SQLite 和 PostgreSQL 都全部通過；前端型別檢查、lint、建置都過。
-- M9 用無頭瀏覽器實際走過：
-  - 自動回覆頁：歡迎訊息、5 條關鍵字（調順序、暫停、新增「地址」）、試問 AI、營業時間設到週六隔天 02:00 顯示「週六 09:00–隔天 02:00」、「試試看」送出後回覆紀錄看得到關鍵字和 AI 的回答、啟動時的 7 筆紀錄都正確。
-  - 推播：會員優惠那則顯示「點擊 16 · 12 位點過（40%）」和「點了就貼：對優惠有興趣」；新草稿選標籤、存檔、重新整理還在；關掉點擊追蹤時選項會藏起來。
+- 分支 `claude/clever-hopper-23di4o`：`revamp`（M0–M3）＋ M4 正式環境地基 ＋ M6 店家帳號與團隊 ＋ M7 標籤與分眾 ＋ M8 推播 ＋ **M9 自動回覆（AI 預設 DeepSeek）**。還沒合併進 `main`。
+- 測試：149 個，SQLite 和 PostgreSQL 都全部通過；前端型別檢查、lint、建置都過。DeepSeek 只跟假的 DeepSeek 伺服器測過（這個工作環境連不到 DeepSeek，也沒有金鑰）。
+- M9 用無頭瀏覽器實際走過：自動回覆五個分頁、試問 AI、營業時間跨夜、「試試看」送出後回覆紀錄；推播的「12 位點過」「點了就貼」、新草稿選標籤。截圖給使用者看過。
 - 功能：
   - 註冊（Email 驗證）、登入（cookie）、忘記密碼、改密碼、登出所有裝置、錯 5 次鎖 15 分鐘。
   - 店家工作區、邀請員工、三種角色、切換店家、操作紀錄。
@@ -26,22 +24,22 @@
 
 ## 雲端
 
-- 還沒有任何 LineConsole 的雲端資源。
+- 還沒有任何 LineConsole 的雲端資源，所以也還沒有可以從外面打開的網址。想看畫面：在自己電腦用 `docker compose up --build`（http://localhost:8080）或 `dotnet run --project LineConsole.Server`（http://localhost:5294）跑展示模式。
 - 藍圖在 `DHoper/protogonos-infra` 分支 `infra/lineconsole`：共用主機 EC2 t4g.small，PostgreSQL 裝在上面、每天備份到 S3；加上 CloudFront、ECR、S3（推播圖片，經 `/media/*`）、SES，約 US$22–23/月。
   - **這個分支只存在目前這個雲端工作環境裡，沒推上 GitHub**（推上去就會開始建、開始花錢）。工作環境過一陣子會被回收，回收後要重做一次（內容都記在 DEPLOY.md 和這裡，重做不難）。
-  - M9 沒有改藍圖：AI 金鑰由使用者自己在 SSM 建 `LineConsole/Ai/ApiKey`（[DEPLOY.md](DEPLOY.md) 第 7 步），主機本來就能讀 `/protogonos/lineconsole/prod/*` 底下的參數。
+  - M9 沒有改藍圖：AI 金鑰由使用者自己在 SSM 建 `LineConsole/Ai/DeepSeek/ApiKey`（[DEPLOY.md](DEPLOY.md) 第 7 步），主機本來就能讀 `/protogonos/lineconsole/prod/*` 底下的參數。
 - 自動部署 `.github/workflows/deploy.yml` 已寫好，repo 變數 `DEPLOY_ENABLED` 還沒設，所以不會跑。
 
 ## 費用提醒
 
 - 雲端約 US$22–23/月（上線後才開始）。
-- AI 客服用多少付多少：Opus 5.5 每次回覆約 US$0.01（每月 500 次約 US$5），Haiku 5.5 約 US$0.0003（500 次約 US$0.15）。換模型只要改一個設定。上線時要在 Anthropic 設每月花費上限。
+- AI 客服用多少付多少：DeepSeek Flash 每次回覆不到 US$0.001，每月 500 次約 US$0.1～0.5（約 NT$3～16）。DeepSeek 先儲值再扣款，餘額用完 AI 就先停。改用 Claude Opus 5.5 的話每次約 US$0.01。
 
 ## 下一步
 
-1. **M10 方案與金流**：先跟使用者確認免費／付費方案的價格和上限、AI 用哪個模型；再做用量上限（帳號、好友、成員、AI 次數，寫成設定；M6 留了 `EnsureSeatAvailableAsync`）、綠界定期定額、電子發票、帳單頁、平台管理後台。
-2. M11 上線準備：手機版畫面、官網、價目表、條款、隱私權政策（寫明 AI 會把客人訊息送到 Anthropic）、退款政策、CSP、監控。
-3. 全部做完、使用者同意後：M5 上 AWS（[DEPLOY.md](DEPLOY.md)），用自己的官方帳號實測。以下都只跟模擬的 LINE／假的 AI 測過：M6 的 Webhook 自動設定、M7 的批次綁定選單、M8 的推播（含重試金鑰、則數 API）和 S3 存圖、M9 的回覆 API、「輸入中…」、一個一個發的個人連結、真的 Claude API。
+1. **M10 方案與金流**：先跟使用者確認免費／付費方案的價格和上限；再做用量上限（帳號、好友、成員、AI 次數，寫成設定；M6 留了 `EnsureSeatAvailableAsync`）、綠界定期定額、電子發票、帳單頁、平台管理後台。
+2. M11 上線準備：手機版畫面、官網、價目表、條款、隱私權政策（寫明 AI 會把客人訊息送到 DeepSeek，伺服器在中國）、退款政策、CSP、監控。
+3. 全部做完、使用者同意後：M5 上 AWS（[DEPLOY.md](DEPLOY.md)），用自己的官方帳號實測。以下都只跟模擬的 LINE／假的 AI 測過：M6 的 Webhook 自動設定、M7 的批次綁定選單、M8 的推播（含重試金鑰、則數 API）和 S3 存圖、M9 的回覆 API、「輸入中…」、一個一個發的個人連結、真的 DeepSeek（和 Claude）API。
 
 ## 已知的小問題
 
@@ -50,12 +48,12 @@
 - 手機寬度時左側選單不會收起來、好友表格要左右捲（M11 做手機版畫面時整理）。
 - 「新增推播」會直接建一則空白草稿，沒寫就離開的話列表上會留一則「未命名推播」（可以刪）。
 - 個人連結被好友轉傳時，別人點了會算在原本那位好友身上（所有個人連結都有這個限制，見 DECISIONS）。
+- 使用者的電腦（DESKTOP-RA7JG79）在 Remote Control 清單裡，但雲端會話不能用（可能要更新 Claude app，或那台電腦沒允許雲端會話執行指令；原因不確定）。所以雲端會話沒辦法直接在使用者電腦上開展示給他看。
 
 ## 使用者待辦（只有本人能做）
 
 - 確認兩個方案的價格和上限（M10 前）。
-- 決定 AI 用哪個模型（Opus 5.5 品質好、Haiku 5.5 便宜很多）。
-- 功能做完後：同意並核准 `infra/lineconsole`；Cloudflare 加 DNS；設 `DEPLOY_ENABLED`；要開 AI 的話申請 Anthropic 帳號、設花費上限、把金鑰放 SSM。
+- 功能做完後：同意並核准 `infra/lineconsole`；Cloudflare 加 DNS；設 `DEPLOY_ENABLED`；要開 AI 的話到 DeepSeek 儲值、替 LineConsole 另建一把金鑰放 SSM。
 - 決定預算警示（目前 US$20/月）要不要調高。
 - AWS 免費方案 2027-01-16 到期前升級付費。
 - 綠界特約商店申請（M10 前，要公司或行號）。

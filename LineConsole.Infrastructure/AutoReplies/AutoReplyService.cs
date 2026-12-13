@@ -34,7 +34,7 @@ public sealed class AiQuota
     }
 
     public async Task<AiUsageView> GetAsync(Guid workspaceId, CancellationToken ct = default) =>
-        new(_ai.IsAvailable, _ai.UnavailableReason, await UsedAsync(workspaceId, ct), _options.MonthlyLimit);
+        new(_ai.IsAvailable, _ai.UnavailableReason, await UsedAsync(workspaceId, ct), _options.MonthlyLimit, _options.ProviderLabel);
 
     public async Task<bool> HasRoomAsync(Guid workspaceId, CancellationToken ct = default) =>
         await UsedAsync(workspaceId, ct) < _options.MonthlyLimit;

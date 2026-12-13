@@ -9,26 +9,6 @@ using Microsoft.Extensions.Logging;
 
 namespace LineConsole.Infrastructure.AutoReplies.Ai;
 
-/// <summary>
-/// AI 設定（LineConsole:Ai:*）。金鑰放 SSM：/protogonos/lineconsole/prod/LineConsole/Ai/ApiKey。
-/// </summary>
-public sealed class AiOptions
-{
-    public const string DefaultModel = "claude-opus-5-5";
-
-    /// <summary>Claude API 金鑰；沒設定時（Live 模式）AI 客服不能開</summary>
-    public string? ApiKey { get; set; }
-
-    /// <summary>用哪個模型（改設定就能換，例如換成比較便宜的 claude-haiku-5-5）</summary>
-    public string Model { get; set; } = DefaultModel;
-
-    /// <summary>每個工作區每月最多幾次 AI 回覆（含後台測試）。M10 之後依方案決定</summary>
-    public int MonthlyLimit { get; set; } = 500;
-
-    /// <summary>同一位客人一小時內最多幾次 AI 回覆（避免有人狂傳訊息花掉額度）</summary>
-    public int PerFriendHourlyLimit { get; set; } = 10;
-}
-
 /// <summary>AI 的指示文字（正式和展示共用，測試也看得到）</summary>
 public static class AiPrompt
 {
@@ -87,16 +67,39 @@ public static class AiPrompt
         var text = reply.Trim();
         return text.Length > MaxReplyLength ? text[..MaxReplyLength] : text;
     }
+
+    /// <summary>讀 AI 回的 JSON（reply、needs_human）；格式不對或回覆是空的就回傳 false</summary>
+    public static bool TryParse(string? json, out string reply, out bool needsHuman)
+    {
+        reply = "";
+        needsHuman = false;
+        if (string.IsNullOrWhiteSpace(json)) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("reply", out var r) || r.ValueKind != JsonValueKind.String) return false;
+            reply = r.GetString() ?? "";
+            needsHuman = doc.RootElement.TryGetProperty("needs_human", out var n) && n.ValueKind == JsonValueKind.True;
+            return reply.Trim().Length > 0;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
 }
 
 /// <summary>
-/// 用 Claude 回答客人。回傳固定格式（JSON：reply、needs_human），回覆時間要短（LINE 的回覆 token 只有約 1 分鐘）：
+/// 用 Claude 回答客人（LineConsole:Ai:Provider=Claude 時）。回傳固定格式（JSON：reply、needs_human），回覆時間要短（LINE 的回覆 token 只有約 1 分鐘）：
 /// 逾時 25 秒、只重試 1 次；思考深度用 low（客服問答不需要深思）。
 /// 有開「被拒絕時自動改用別的模型」（server-side fallback，用 "default" 寫法）：
 /// 換成不支援的模型（例如 Haiku）時，請求照常只跑原本的模型，不會出錯。
 /// </summary>
 public sealed class ClaudeAiResponder : IAiResponder, IDisposable
 {
+    public const string DefaultModel = "claude-opus-5-5";
+
     private const string FallbackBeta = "server-side-fallback-2026-07-01";
     private static readonly Dictionary<string, JsonElement> Schema = new()
     {
@@ -118,7 +121,7 @@ public sealed class ClaudeAiResponder : IAiResponder, IDisposable
     {
         _options = options;
         _logger = logger;
-        _client = new AnthropicClient { ApiKey = options.ApiKey, Timeout = TimeSpan.FromSeconds(25), MaxRetries = 1 };
+        _client = new AnthropicClient { ApiKey = options.Claude.ApiKey, Timeout = TimeSpan.FromSeconds(25), MaxRetries = 1 };
     }
 
     public bool IsAvailable => true;
@@ -131,7 +134,7 @@ public sealed class ClaudeAiResponder : IAiResponder, IDisposable
         {
             response = await _client.Beta.Messages.Create(new MessageCreateParams
             {
-                Model = _options.Model,
+                Model = _options.CurrentModel,
                 MaxTokens = 2048,
                 Betas = [FallbackBeta],
                 Fallbacks = new Default(),
@@ -164,30 +167,12 @@ public sealed class ClaudeAiResponder : IAiResponder, IDisposable
 
         // 被拒絕、超過長度、格式不對：不亂回，請店員處理
         var text = string.Concat(response.Content.Select(b => b.TryPickText(out var t) ? t.Text : ""));
-        if (response.StopReason != "end_turn" || !TryParse(text, out var reply, out var needsHuman))
+        if (response.StopReason != "end_turn" || !AiPrompt.TryParse(text, out var reply, out var needsHuman))
         {
             _logger.LogWarning("AI 回覆不能用（stop_reason={StopReason}），改成請店員回覆", response.StopReason?.ToString());
             return new AiAnswer(AiPrompt.HandoffFallback, true, input, output);
         }
         return new AiAnswer(AiPrompt.Clean(reply), needsHuman, input, output);
-    }
-
-    private static bool TryParse(string json, out string reply, out bool needsHuman)
-    {
-        reply = "";
-        needsHuman = false;
-        try
-        {
-            using var doc = JsonDocument.Parse(json);
-            if (!doc.RootElement.TryGetProperty("reply", out var r) || r.ValueKind != JsonValueKind.String) return false;
-            reply = r.GetString() ?? "";
-            needsHuman = doc.RootElement.TryGetProperty("needs_human", out var n) && n.ValueKind == JsonValueKind.True;
-            return reply.Trim().Length > 0;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
     }
 
     public void Dispose() => _client.Dispose();

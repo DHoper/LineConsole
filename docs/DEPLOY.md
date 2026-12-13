@@ -47,16 +47,18 @@ New repository variable：名稱 `DEPLOY_ENABLED`，值 `true`。
 
 ### 7. AI 客服（會花錢，要開才做）
 
-沒做這步，AI 客服在畫面上顯示「還沒開放」，其他自動回覆（歡迎、關鍵字、營業時間外）照常可以用。
+沒做這步，AI 客服在畫面上顯示「還沒開放」，其他自動回覆（歡迎、關鍵字、營業時間外）照常可以用。預設用 DeepSeek。
 
-1. 到 Anthropic Console 開帳號、儲值，**先設每月花費上限**（Settings → Limits）。
-2. 建一把 API 金鑰。
-3. AWS 主控台 → Systems Manager → 參數存放區，建 `/protogonos/lineconsole/prod/LineConsole/Ai/ApiKey`，類型 **SecureString**，值是金鑰。
+1. 到 DeepSeek 開放平台（你其他網站用的那個帳號就可以）**儲值**。DeepSeek 是先儲值再扣款，餘額用完 AI 就先停，不會欠一大筆。
+2. **替 LineConsole 另建一把 API 金鑰**（不要跟其他網站共用，這樣看得出各自用了多少，出事時也可以只停這一把）。
+3. AWS 主控台 → Systems Manager → 參數存放區，建 `/protogonos/lineconsole/prod/LineConsole/Ai/DeepSeek/ApiKey`，類型 **SecureString**，值是金鑰。
 4. （選用）同一個路徑下可以再建（字串）：
-   - `LineConsole/Ai/Model`：換模型，例如 `claude-haiku-5-5`（便宜很多）。不建就用 `claude-opus-5-5`。
+   - `LineConsole/Ai/DeepSeek/Model`：換 DeepSeek 的模型，例如 `deepseek-v4-pro`（比較貴）。不建就用 `deepseek-flash`。
    - `LineConsole/Ai/MonthlyLimit`：每個工作區每月 AI 回覆次數，預設 500。
    - `LineConsole/Ai/PerFriendHourlyLimit`：同一位客人每小時次數，預設 10。
 5. 重啟容器（RUNBOOK「換機密」那段），自動回覆頁的 AI 分頁就能開了。
+
+**想改用 Claude**：到 Anthropic Console 儲值、設每月花費上限、建金鑰，放到 `LineConsole/Ai/Claude/ApiKey`（SecureString），再建 `LineConsole/Ai/Provider` = `Claude`（字串），重啟容器。要換回 DeepSeek 就把 `Provider` 刪掉或改成 `DeepSeek`。`Provider` 打錯字的話程式會直接啟動失敗，日誌寫得很清楚。
 
 ## 平常的部署
 
@@ -81,7 +83,7 @@ New repository variable：名稱 `DEPLOY_ENABLED`，值 `true`。
 | 推播一直停在「發送中」 | 結果頁會寫原因；LINE 暫時失敗會自動重試約 1 小時。CloudWatch 搜 `broadcast.send` |
 | 客人傳訊息沒有自動回覆 | 自動回覆頁的「回覆紀錄」會寫原因（例如「回覆期限已過」「AI 客服已關閉」）。完全沒有紀錄的話是 Webhook 沒進來：概覽頁看 Webhook 狀態、LINE Developers 的 Webhook 有沒有開 |
 | 客人收到兩份歡迎訊息或回覆 | LINE 官方帳號管理後台自己的「自動回應訊息」「加入好友的歡迎訊息」沒關，請店家關掉 |
-| AI 客服顯示「還沒開放」 | SSM 沒有 `LineConsole/Ai/ApiKey`，或建了之後沒重啟容器（第 7 步） |
-| AI 回覆紀錄寫「AI 服務暫時沒有回應」 | Anthropic 那邊的問題或金鑰失效、額度用完：CloudWatch `/protogonos/lineconsole` 搜 `Claude API`，看狀態碼（401 金鑰錯、429 太頻繁或花費上限到了、5xx 對方故障） |
+| AI 客服顯示「還沒開放」 | SSM 沒有目前那一家的金鑰（預設 `LineConsole/Ai/DeepSeek/ApiKey`；`Provider` 設成 Claude 的話是 `LineConsole/Ai/Claude/ApiKey`），或建了之後沒重啟容器（第 7 步） |
+| AI 回覆紀錄寫「AI 服務暫時沒有回應」 | CloudWatch `/protogonos/lineconsole` 搜 `DeepSeek API`（改用 Claude 的話搜 `Claude API`），看狀態碼：**402 儲值餘額用完了**（到 DeepSeek 儲值）、401 金鑰錯或被停用、429 太頻繁、5xx 對方故障（會自動重試一次） |
 | 資料不見、要還原 | protogonos-infra 的 `docs/RUNBOOK.md`「資料庫還原」：從 S3 每天的備份還原 |
 | 要退回上一版 | GitHub revert 那個 commit 推上 main；急的話在 ECR 把 `:main` 標籤指回上一個版本號 |

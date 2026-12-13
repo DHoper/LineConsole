@@ -4,6 +4,18 @@
 
 ## [未發佈] revamp
 
+### M9 補充：AI 客服預設改用 DeepSeek Flash，Claude 留著當選項
+
+**改變**
+- AI 客服預設用 DeepSeek 的 `deepseek-flash`（使用者決定）；Claude 改成選項，設定 `LineConsole:Ai:Provider` = `Claude` 就換過去，不用改程式。
+  - 設定改成兩家分開：`LineConsole:Ai:DeepSeek:ApiKey`／`Model`、`LineConsole:Ai:Claude:ApiKey`／`Model`（原本的 `LineConsole:Ai:ApiKey`、`LineConsole:Ai:Model` 拿掉；還沒上線，沒有舊設定要搬）。
+  - `Provider` 只能是 `DeepSeek` 或 `Claude`（不分大小寫），打錯就啟動失敗。選的那一家沒設金鑰就顯示「還沒開放」，不會偷偷改用另一家。
+- DeepSeek 用官方的 OpenAI 格式 API 直接呼叫（不另外裝套件）：關掉「思考」、JSON 模式、逾時 25 秒；連不上／429／5xx 重試 1 次，401、402（儲值餘額用完）不重試並記錯誤日誌；內容空白、被截斷、被內容審查擋下都改成請店員回覆。
+- AI 設定頁的隱私說明照目前用的那一家顯示（「DeepSeek，伺服器在中國」或「Anthropic 的 Claude」），API 的 `ai` 多了 `provider`。
+
+**新增**
+- 測試增加到 149 個：DeepSeek 送出的請求格式與讀回答、各種不能用的回答改成請店員、重試規則、設定換一家就換過去（含名稱打錯啟動失敗）；展示資料多檢查隱私說明。
+
 ### M9 自動回覆、AI 客服、知道誰點了推播連結
 
 **新增**

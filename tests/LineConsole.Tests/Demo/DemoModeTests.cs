@@ -181,6 +181,7 @@ public sealed class DemoModeTests : IClassFixture<DemoModeTests.DemoApp>
         Assert.Equal("週一 08:00–20:00；週二 休息；週三～週五 08:00–20:00；週六、週日 09:00–21:00", settings.GetProperty("hoursSummary").GetString());
         Assert.True(settings.GetProperty("ai").GetProperty("available").GetBoolean());
         Assert.Equal(3, settings.GetProperty("ai").GetProperty("usedThisMonth").GetInt32());   // 兩則 AI 回答＋一則轉真人
+        Assert.Equal("DeepSeek，伺服器在中國", settings.GetProperty("ai").GetProperty("provider").GetString());   // 隱私說明：預設送到 DeepSeek
 
         var rules = (await Data($"/api/accounts/{cafe}/auto-reply/rules")).EnumerateArray().ToList();
         Assert.Equal(["菜單", "營業時間", "集點卡", "訂位", "本週優惠"], rules.Select(r => r.GetProperty("name").GetString()));

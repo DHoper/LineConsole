@@ -102,7 +102,7 @@ docker compose up --build
 | 前端 | React 19＋TypeScript＋Vite＋Tailwind／shadcn/ui |
 | 資料庫 | PostgreSQL＋EF Core（展示模式用 SQLite） |
 | 認證 | ASP.NET Identity＋JWT（瀏覽器用 httpOnly cookie） |
-| 外部整合 | LINE Messaging API、AWS SES（寄信）、Anthropic Claude API（AI 客服） |
+| 外部整合 | LINE Messaging API、AWS SES（寄信）、DeepSeek API（AI 客服；可改用 Anthropic Claude） |
 | 測試、CI | xUnit v3（單元、整合，SQLite 與 PostgreSQL 各跑一次）、Playwright（端對端）、GitHub Actions |
 | 部署 | AWS 東京：CloudFront → EC2（Docker：Caddy、程式、PostgreSQL）；雲端藍圖在 `DHoper/protogonos-infra` |
 

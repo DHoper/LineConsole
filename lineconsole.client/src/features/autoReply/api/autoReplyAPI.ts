@@ -34,6 +34,8 @@ export interface AiUsage {
     unavailableReason: string | null;
     usedThisMonth: number;
     monthlyLimit: number;
+    /** 客人的訊息會送到哪一家 AI（例如「DeepSeek，伺服器在中國」） */
+    provider: string;
 }
 
 export interface AutoReplySettings {

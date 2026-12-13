@@ -163,16 +163,9 @@ public static class DependencyInjection
         services.AddScoped<IJobHandler, BroadcastSendJob>();
 
         // 自動回覆：歡迎訊息、關鍵字、營業時間外、AI 客服
-        // AI：展示模式用假的（不連網、不花錢）；正式環境有設金鑰（SSM LineConsole/Ai/ApiKey）才接 Claude，沒設就不能開
-        var aiOptions = new AiOptions();
-        configuration.GetSection("LineConsole:Ai").Bind(aiOptions);
-        services.AddSingleton(aiOptions);
-        if (mode == AppMode.Demo)
-            services.AddSingleton<IAiResponder, DemoAiResponder>();
-        else if (!string.IsNullOrWhiteSpace(aiOptions.ApiKey))
-            services.AddSingleton<IAiResponder, ClaudeAiResponder>();
-        else
-            services.AddSingleton<IAiResponder, UnavailableAiResponder>();
+        // AI：展示模式用假的（不連網、不花錢）；正式環境用 LineConsole:Ai:Provider 選的那一家（預設 DeepSeek，可換 Claude），
+        // 那一家的金鑰（SSM LineConsole/Ai/DeepSeek/ApiKey 或 LineConsole/Ai/Claude/ApiKey）沒設就不能開
+        services.AddAiResponder(mode == AppMode.Demo, AiOptions.From(configuration));
         services.AddScoped<AiQuota>();
         services.AddScoped<LineReplySender>();
         services.AddScoped<IAutoReplyService, AutoReplyService>();

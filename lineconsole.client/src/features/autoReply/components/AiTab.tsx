@@ -136,7 +136,7 @@ export default function AiTab({ accountId, settings }: { accountId: string; sett
                         </div>
 
                         <p className="text-xs text-muted-foreground">
-                            開啟後，客人傳的訊息、最近幾句對話和你填的店家資料，會送到 AI 服務（Anthropic）產生回答。
+                            開啟後，客人傳的訊息、最近幾句對話和你填的店家資料，會送到 AI 服務（{usage.provider}）產生回答。
                         </p>
                     </CardContent>
                 </Card>
