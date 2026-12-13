@@ -1,4 +1,4 @@
-﻿using LineConsole.Application.Common.Interfaces;
+using LineConsole.Application.Common.Interfaces;
 using LineConsole.Application.Friends;
 using LineConsole.Application.Infrastructure.Interfaces;
 using LineConsole.Application.LineOfficialAccounts.Interfaces;
@@ -36,11 +36,29 @@ public static class DependencyInjection
         // 儀表板「今天」「每日」用哪個時區算（預設台北）
         services.AddSingleton(new ReportingTimeZone(TimeZoneInfo.FindSystemTimeZoneById(configuration["LineConsole:TimeZone"] ?? "Asia/Taipei")));
 
-        if (mode == AppMode.Demo)
+        // 資料庫：有連線字串就用 PostgreSQL，沒有就用 SQLite 記憶體資料庫（只有展示模式允許）。
+        // 展示模式也可以接 PostgreSQL：CI 用這個方式，拿展示資料和整套整合測試驗證 PostgreSQL 與 migration。
+        var connectionString = configuration.GetConnectionString("DefaultConnection");
+        var database = string.IsNullOrWhiteSpace(connectionString) ? DatabaseKind.SqliteMemory : DatabaseKind.Postgres;
+        if (mode == AppMode.Live && database != DatabaseKind.Postgres)
+            throw new InvalidOperationException("Live 模式需要 ConnectionStrings:DefaultConnection（PostgreSQL）。");
+        services.AddSingleton(new DatabaseInfo(database));
+
+        if (database == DatabaseKind.Postgres)
+        {
+            // 連線短暫中斷（資料庫重開、維護切換）時自動重試
+            services.AddDbContext<ApplicationDbContext>(o =>
+                o.UseNpgsql(connectionString, npgsql => npgsql.EnableRetryOnFailure()));
+        }
+        else
         {
             var demoDb = new DemoDatabase();
             services.AddSingleton(demoDb);
             services.AddDbContext<ApplicationDbContext>(o => o.UseSqlite(demoDb.ConnectionString));
+        }
+
+        if (mode == AppMode.Demo)
+        {
             services.AddSingleton<FakeLineStore>();
             services.AddScoped<ILineClient, FakeLineClient>();
             services.AddSingleton<DemoWebhookLog>();
@@ -48,15 +66,13 @@ public static class DependencyInjection
         }
         else
         {
-            var connectionString = configuration.GetConnectionString("DefaultConnection");
-            if (string.IsNullOrWhiteSpace(connectionString))
-                throw new InvalidOperationException("Live 模式需要 ConnectionStrings:DefaultConnection（SQL Server）。");
-
-            services.AddDbContext<ApplicationDbContext>(o => o.UseSqlServer(connectionString));
             services.AddHttpClient();
             services.AddScoped<IExternalHttpClient, ExternalHttpClient>();
             services.AddScoped<ILineClient, LineClient>();
         }
+
+        // 健康檢查：/readyz 會確認連得到資料庫（給反向代理、監控用）
+        services.AddHealthChecks().AddDbContextCheck<ApplicationDbContext>("database", tags: ["ready"]);
 
         // 身分驗證（ASP.NET Identity，資料存在同一個資料庫）
         services.AddIdentityCore<ApplicationUser>(options =>
@@ -103,7 +119,7 @@ public static class DependencyInjection
     }
 
     /// <summary>
-    /// 啟動時準備資料庫。展示模式：建立記憶體資料庫的資料表並放入展示資料。正式模式：套用 migration、建立角色。
+    /// 啟動時準備資料庫。PostgreSQL 套用 migration，SQLite 記憶體資料庫直接建表；展示模式再放入展示資料，正式模式建立角色。
     /// </summary>
     public static async Task InitializeDatabaseAsync(this IServiceProvider services, CancellationToken ct = default)
     {
@@ -111,15 +127,16 @@ public static class DependencyInjection
         var provider = scope.ServiceProvider;
         var db = provider.GetRequiredService<ApplicationDbContext>();
 
-        if (provider.GetRequiredService<RuntimeInfo>().Mode == AppMode.Demo)
-        {
-            await db.Database.EnsureCreatedAsync(ct);
-            await DemoSeeder.SeedAsync(provider, ct);
-        }
-        else
-        {
+        // PostgreSQL 一律套用 migration（展示模式接 PostgreSQL 時也是，順便驗證 migration）；
+        // SQLite 記憶體資料庫只在展示模式使用，直接照模型建表
+        if (provider.GetRequiredService<DatabaseInfo>().Kind == DatabaseKind.Postgres)
             await db.Database.MigrateAsync(ct);
+        else
+            await db.Database.EnsureCreatedAsync(ct);
+
+        if (provider.GetRequiredService<RuntimeInfo>().Mode == AppMode.Demo)
+            await DemoSeeder.SeedAsync(provider, ct);
+        else
             await IdentityInitializer.SeedRolesAndAdminAsync(provider);
-        }
     }
 }

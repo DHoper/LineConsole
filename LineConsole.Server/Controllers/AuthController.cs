@@ -1,14 +1,17 @@
-﻿using LineConsole.Application.Common.Interfaces;
+using LineConsole.Application.Common.Interfaces;
 using LineConsole.Application.Common.Models;
 using LineConsole.Server.Models.Api;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using LineConsole.Server.Security;
 
 namespace LineConsole.Server.Controllers;
 
 [ApiController]
 [Route("api/auth")]
 [AllowAnonymous]
+[EnableRateLimiting(RateLimiting.AuthPolicy)]   // 擋暴力猜密碼
 public class AuthController : ControllerBase
 {
     private readonly IAccountManager _accountManager;

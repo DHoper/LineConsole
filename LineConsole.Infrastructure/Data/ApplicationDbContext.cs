@@ -1,6 +1,7 @@
-﻿using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using LineConsole.Infrastructure.Data.EfEntities;
 using LineConsole.Infrastructure.Identity;
 
@@ -42,6 +43,16 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IDataPro
     /// <summary>ASP.NET Data Protection 的金鑰</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
 
+    /// <summary>
+    /// 所有時間一律用 UTC 存取。PostgreSQL 的 timestamptz 只收 UTC，傳入沒標時區（Unspecified）或本地時間的值會直接報錯；
+    /// 這裡寫入前先轉成 UTC，讀出來也標成 UTC，各個地方不用再自己 SpecifyKind。
+    /// </summary>
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+        configurationBuilder.Properties<DateTime?>().HaveConversion<NullableUtcDateTimeConverter>();
+    }
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -72,3 +83,20 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IDataPro
             .HasIndex(x => new { x.AccountId, x.OccurredAt });
     }
 }
+
+/// <summary>寫入：轉成 UTC（Unspecified 當成 UTC，不位移）；讀出：標成 UTC</summary>
+internal sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(
+    v => ToUtc(v),
+    v => DateTime.SpecifyKind(v, DateTimeKind.Utc))
+{
+    internal static DateTime ToUtc(DateTime v) => v.Kind switch
+    {
+        DateTimeKind.Utc => v,
+        DateTimeKind.Local => v.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(v, DateTimeKind.Utc)
+    };
+}
+
+internal sealed class NullableUtcDateTimeConverter() : ValueConverter<DateTime?, DateTime?>(
+    v => v.HasValue ? UtcDateTimeConverter.ToUtc(v.Value) : v,
+    v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);

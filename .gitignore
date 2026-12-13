@@ -54,3 +54,6 @@ LineConsole.Server/wwwroot/
 # docker build 產物（若有）
 *.tar
 *.dockerfile.bak
+
+# JavaScript SDK（.esproj）在 Linux 建置時產生的暫存資料夾（名稱含反斜線）
+lineconsole.client/obj*

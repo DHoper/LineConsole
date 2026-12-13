@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, revamp]
+    branches: [main, revamp, "claude/**"]
   pull_request:
 
 jobs:
@@ -72,3 +72,35 @@ jobs:
             lineconsole.client/playwright-report
             lineconsole.client/test-results
           retention-days: 7
+
+  # 正式環境用 PostgreSQL：整套整合測試再用 PostgreSQL 跑一次（每個測試主機開一個新資料庫、套用 migration、放入展示資料）
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: lineconsole
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lineconsole"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # 只建測試專案（會帶到後端各層）；API 測試不看畫面，所以跳過前端建置（SkipSpaBuild 是全域設定，每個專案只編一次）
+      - name: 後端：建置
+        run: dotnet build tests/LineConsole.Tests/LineConsole.Tests.csproj -c Release -p:SkipSpaBuild=true
+
+      - name: 後端：用 PostgreSQL 跑整合測試
+        env:
+          LINECONSOLE_TEST_POSTGRES: Host=localhost;Username=lineconsole;Password=ci-only-password
+        run: dotnet test --project tests/LineConsole.Tests/LineConsole.Tests.csproj -c Release --no-build

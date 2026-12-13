@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -19,7 +19,7 @@ public sealed class AccountAndScheduleFlowTests : IClassFixture<AccountAndSchedu
     public sealed class App : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder) =>
-            builder.UseSetting("LineConsole:Mode", "Demo").UseSetting("LineConsole:Scheduler:Enabled", "false");
+            builder.UseTestEnvironment().UseSetting("LineConsole:Mode", "Demo").UseSetting("LineConsole:Scheduler:Enabled", "false");
     }
 
     private readonly App _app;

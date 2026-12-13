@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -42,7 +42,7 @@ public sealed class WebhookFlowTests : IClassFixture<WebhookFlowTests.App>
             TimeZoneInfo.ConvertTimeToUtc(day.ToDateTime(new TimeOnly(hour, minute)), Taipei);
 
         protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-            builder.UseSetting("LineConsole:Mode", "Demo")
+            builder.UseTestEnvironment().UseSetting("LineConsole:Mode", "Demo")
                 .UseSetting("LineConsole:Scheduler:Enabled", "false")
                 .UseSetting("LineConsole:Webhook:WorkerEnabled", "false")
                 .ConfigureTestServices(s => s.AddSingleton<TimeProvider>(Clock));
