@@ -33,7 +33,11 @@ public static class DemoData
     public static readonly (string Name, string Color)[] TagList =
     [
         ("常客", "green"), ("VIP", "amber"), ("對優惠有興趣", "red"), ("想訂位", "blue"), ("集點卡", "teal"), ("想邀請朋友", "purple"),
+        (HandoffTag, "orange"),
     ];
+
+    /// <summary>AI 客服答不了、客人要找真人時自動貼的標籤</summary>
+    public const string HandoffTag = "需要真人回覆";
 
     /// <summary>自動貼標：關鍵字（訊息裡有這個字）→ 標籤。展示的好友訊息裡就有這些字，啟動後就會看到自動貼好的標籤</summary>
     public static readonly (string Keyword, string Tag)[] KeywordRules = [("優惠", "對優惠有興趣"), ("訂位", "想訂位"), ("集點", "集點卡")];
@@ -48,20 +52,72 @@ public static class DemoData
     public const string MemberSegment = "VIP 與常客";
     public const string MemberMenu = "會員專區選單";
 
-    /// <summary>展示推播：幾天前發出、點擊率多少（點擊數＝收件人數 × 比例），沒有天數的是預約或草稿</summary>
+    /// <summary>
+    /// 展示推播：幾天前發出、點擊率多少（點擊數＝收件人數 × 比例），沒有天數的是預約或草稿。
+    /// 有 <paramref name="ClickTag"/> 的：每人拿到自己的連結，點了自動貼標籤（展示時真的去「點」那些連結）。
+    /// </summary>
     public sealed record DemoBroadcast(string Name, string? Segment, string Text, string? Url, int? SentDaysAgo, double ClickRate = 0,
-        int? ScheduleDaysAhead = null, bool WithCard = false);
+        int? ScheduleDaysAhead = null, bool WithCard = false, string? ClickTag = null);
 
     public static readonly DemoBroadcast[] Broadcasts =
     [
         new("三週年慶開跑", null, "LineConsole 咖啡館三週年 🎉\n全品項 85 折，滿 300 再送手作餅乾一片！\n活動詳情：https://example.com/anniversary",
             "https://example.com/anniversary", SentDaysAgo: 10, ClickRate: 0.22),
         new("會員限定：拿鐵第二杯半價", MemberSegment, "謝謝你常常來坐坐 ☕\n這週末會員限定，拿鐵第二杯半價。出示這則訊息就可以使用。",
-            "https://example.com/member", SentDaysAgo: 3, ClickRate: 0.41, WithCard: true),
+            "https://example.com/member", SentDaysAgo: 3, ClickRate: 0.41, WithCard: true, ClickTag: "對優惠有興趣"),
         new("聖誕節預購開跑", "對優惠有興趣、還不是常客", "聖誕蛋糕開放預購 🎄\n12/20 前預訂享早鳥 9 折：https://example.com/xmas",
             "https://example.com/xmas", SentDaysAgo: null, ScheduleDaysAhead: 1),
         new("新品試喝（草稿）", null, "冬季新品「黑糖肉桂拿鐵」上市，來店試喝免費！", null, SentDaysAgo: null),
     ];
+
+    /// <summary>自動回覆：歡迎訊息（{name} 會換成好友的名字）</summary>
+    public const string WelcomeText = "{name} 你好，歡迎加入 LineConsole 咖啡館 ☕\n點下方選單可以看菜單、集點卡；有任何問題直接傳訊息問我們就可以了！";
+
+    public const string ShopWelcomeText = "{name} 你好，謝謝加入 LineConsole 選物店 🛍️\n新品和限時特賣都會第一時間通知你。";
+
+    public const string AwayText = "謝謝你的訊息 🙏 現在是休息時間，開店後店員會盡快回覆你。";
+
+    /// <summary>營業時間：週二公休、平日 08:00–20:00、週末 09:00–21:00（0＝週日）</summary>
+    public static readonly (int Day, string? Start, string? End)[] Hours =
+    [
+        (0, "09:00", "21:00"), (1, "08:00", "20:00"), (2, null, null), (3, "08:00", "20:00"),
+        (4, "08:00", "20:00"), (5, "08:00", "20:00"), (6, "09:00", "21:00"),
+    ];
+
+    /// <summary>關鍵字回覆：名稱、關鍵字、完全相同才回（否則包含就回）、回覆內容、順便貼的標籤</summary>
+    public sealed record DemoReplyRule(string Name, string[] Keywords, bool Exact, string Reply, string? Tag = null);
+
+    public static readonly DemoReplyRule[] ReplyRules =
+    [
+        new("菜單", ["菜單", "menu"], true,
+            "今日飲品 ☕\n・美式咖啡 90\n・拿鐵 120（可換燕麥奶 +15）\n・黑糖肉桂拿鐵 150（冬季限定）\n・手作餅乾 60\n完整菜單：https://example.com/menu"),
+        new("營業時間", ["營業時間", "幾點開", "幾點關", "公休"], false,
+            "營業時間 🕗\n週一、週三～週五 08:00–20:00\n週六、週日 09:00–21:00\n週二公休"),
+        new("集點卡", ["集點", "點數"], false,
+            "每消費 100 元集 1 點，集滿 10 點換任一杯飲品 🎁\n結帳時出示會員條碼就可以集點。", "集點卡"),
+        new("訂位", ["訂位", "包場"], false,
+            "{name} 你好！線上訂位請點：https://example.com/booking\n6 人以上或包場，請留下日期、時間和人數，店員會盡快回覆你。", "想訂位"),
+        new("本週優惠", ["本週優惠"], true,
+            "本週優惠 🎉\n週年慶全品項 85 折，滿 300 再送手作餅乾一片！"),
+    ];
+
+    /// <summary>AI 客服的店家資料：AI 只會照這些內容回答，沒寫到的就請店員處理</summary>
+    public const string AiKnowledge = """
+        店名：LineConsole 咖啡館
+        地址：台北市中正區示範路 123 號（捷運台北車站 M3 出口步行 5 分鐘）
+        座位：室內 32 個座位，靠窗座位有插座，提供免費 Wi-Fi（密碼在櫃台）
+        低消：每人一杯飲品，假日限時 2 小時
+        飲品：美式咖啡 90 元、拿鐵 120 元、黑糖肉桂拿鐵 150 元（冬季限定）
+        燕麥奶：拿鐵可以換燕麥奶，加 15 元
+        甜點：手作餅乾 60 元、巴斯克乳酪蛋糕 140 元，每天限量
+        寵物：可以帶寵物，請使用寵物推車或提籠
+        停車：附近有市府停車場，店裡沒有停車位
+        外帶外送：可以外帶；外送請用 Uber Eats 或 foodpanda 搜尋店名
+        付款：現金、信用卡、LINE Pay、街口支付都可以
+        """;
+
+    /// <summary>展示時「剛剛」傳進來的訊息：分別示範關鍵字回覆、AI 回答、AI 轉給真人</summary>
+    public static readonly string[] LiveMessages = ["請問營業時間？", "靠窗座位有插座嗎？", "拿鐵可以換燕麥奶嗎？", "我上週買的蛋糕有問題，想客訴"];
 
     public const string WorkspaceName = "LineConsole 示範店家";
 

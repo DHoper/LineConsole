@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using LineConsole.Infrastructure.Data.EfEntities;
 using LineConsole.Infrastructure.Data.EfEntities.Saas;
+using LineConsole.Infrastructure.Data.EfEntities.AutoReplies;
 using LineConsole.Infrastructure.Data.EfEntities.Broadcasts;
 using LineConsole.Infrastructure.Data.EfEntities.Media;
 using LineConsole.Infrastructure.Data.EfEntities.Tags;
@@ -70,8 +71,12 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IDataPro
     public DbSet<BroadcastEntity> Broadcasts { get; set; } = null!;
     public DbSet<BroadcastBatchEntity> BroadcastBatches { get; set; } = null!;
     public DbSet<TrackedLinkEntity> TrackedLinks { get; set; } = null!;
+    public DbSet<TrackedLinkClickEntity> TrackedLinkClicks { get; set; } = null!;
     public DbSet<MessageImageEntity> MessageImages { get; set; } = null!;
     public DbSet<MediaBlobEntity> MediaBlobs { get; set; } = null!;
+    public DbSet<AutoReplySettingsEntity> AutoReplySettings { get; set; } = null!;
+    public DbSet<AutoReplyRuleEntity> AutoReplyRules { get; set; } = null!;
+    public DbSet<AutoReplyLogEntity> AutoReplyLogs { get; set; } = null!;
 
     /// <summary>
     /// 所有時間一律用 UTC 存取。PostgreSQL 的 timestamptz 只收 UTC，傳入沒標時區（Unspecified）或本地時間的值會直接報錯；
@@ -164,7 +169,24 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IDataPro
         builder.Entity<TrackedLinkEntity>().HasIndex(x => x.Code).IsUnique();
         builder.Entity<TrackedLinkEntity>().HasIndex(x => x.BroadcastId);
         builder.Entity<TrackedLinkEntity>().HasOne(x => x.Broadcast).WithMany().HasForeignKey(x => x.BroadcastId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<BroadcastEntity>().HasOne(x => x.ClickTag).WithMany().HasForeignKey(x => x.ClickTagId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<TrackedLinkClickEntity>().HasIndex(x => new { x.LinkId, x.FriendId }).IsUnique();
+        builder.Entity<TrackedLinkClickEntity>().HasIndex(x => new { x.BroadcastId, x.FriendId });
+        builder.Entity<TrackedLinkClickEntity>().HasIndex(x => x.FriendId);
+        builder.Entity<TrackedLinkClickEntity>().HasOne(x => x.Link).WithMany().HasForeignKey(x => x.LinkId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<TrackedLinkClickEntity>().HasOne<LineFriendEntity>().WithMany().HasForeignKey(x => x.FriendId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<MessageImageEntity>().HasIndex(x => x.AccountId);
+
+        // 自動回覆
+        builder.Entity<AutoReplySettingsEntity>().HasOne<FriendTagEntity>().WithMany().HasForeignKey(x => x.AiHandoffTagId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<AutoReplyRuleEntity>().Property(x => x.Match).HasConversion<string>();
+        builder.Entity<AutoReplyRuleEntity>().HasIndex(x => new { x.AccountId, x.SortOrder });
+        builder.Entity<AutoReplyLogEntity>().Property(x => x.Kind).HasConversion<string>();
+        builder.Entity<AutoReplyLogEntity>().Property(x => x.Status).HasConversion<string>();
+        builder.Entity<AutoReplyLogEntity>().HasIndex(x => new { x.AccountId, x.CreatedAt });
+        builder.Entity<AutoReplyLogEntity>().HasIndex(x => new { x.FriendId, x.CreatedAt });
+        builder.Entity<AutoReplyLogEntity>().HasIndex(x => new { x.Status, x.CreatedAt });   // 背景服務找排隊中的 AI 回覆
+        builder.Entity<AutoReplyLogEntity>().HasOne<LineFriendEntity>().WithMany().HasForeignKey(x => x.FriendId).OnDelete(DeleteBehavior.SetNull);
     }
 }
 

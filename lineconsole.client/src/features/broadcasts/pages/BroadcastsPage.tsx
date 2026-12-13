@@ -29,7 +29,7 @@ export default function BroadcastsPage() {
     // 「新增」直接建一則空白草稿再打開編輯：之後的儲存、測試、發送都對同一則操作
     const create = () =>
         save.mutate(
-            { input: { name: '', audience: 'All', segmentId: null, messages: [newMessage('text')], trackClicks: true } },
+            { input: { name: '', audience: 'All', segmentId: null, messages: [newMessage('text')], trackClicks: true, clickTagId: null } },
             { onSuccess: (res) => res.data && navigate(`/broadcasts/${res.data.id}`) },
         );
 

@@ -45,6 +45,19 @@ New repository variable：名稱 `DEPLOY_ENABLED`，值 `true`。
 - SES 主控台確認網域變成「已驗證」（DNS 加好後幾分鐘到幾小時）。
 - 申請離開沙盒（SES → 帳戶儀表板 → 請求生產存取）。沒申請前只能寄給驗證過的信箱。
 
+### 7. AI 客服（會花錢，要開才做）
+
+沒做這步，AI 客服在畫面上顯示「還沒開放」，其他自動回覆（歡迎、關鍵字、營業時間外）照常可以用。
+
+1. 到 Anthropic Console 開帳號、儲值，**先設每月花費上限**（Settings → Limits）。
+2. 建一把 API 金鑰。
+3. AWS 主控台 → Systems Manager → 參數存放區，建 `/protogonos/lineconsole/prod/LineConsole/Ai/ApiKey`，類型 **SecureString**，值是金鑰。
+4. （選用）同一個路徑下可以再建（字串）：
+   - `LineConsole/Ai/Model`：換模型，例如 `claude-haiku-5-5`（便宜很多）。不建就用 `claude-opus-5-5`。
+   - `LineConsole/Ai/MonthlyLimit`：每個工作區每月 AI 回覆次數，預設 500。
+   - `LineConsole/Ai/PerFriendHourlyLimit`：同一位客人每小時次數，預設 10。
+5. 重啟容器（RUNBOOK「換機密」那段），自動回覆頁的 AI 分頁就能開了。
+
 ## 平常的部署
 
 推到 `main` → CI（建置、單元/整合測試、PostgreSQL 測試、端對端測試）→ 全部通過 → Deploy：
@@ -66,5 +79,9 @@ New repository variable：名稱 `DEPLOY_ENABLED`，值 `true`。
 | `/readyz` 不是 Healthy | 資料庫連不上：主機上 `docker compose ps` 看 postgres 是否 healthy；CloudWatch `/protogonos/host` 的 postgres 日誌 |
 | 推播的圖片 LINE 抓不到、編輯器裡圖片破圖 | 圖片在 S3 bucket `dhoper-lineconsole-media` 的 `media/{id}`，經 CloudFront `/media/*` 給。SSM 一定要有 `LineConsole/Media/Bucket`（沒有的話程式會直接啟動失敗，日誌寫得很清楚）；再看 CloudWatch `/protogonos/lineconsole` 有沒有 S3 權限錯誤（主機的權限在 protogonos-infra 的 `app_host_lineconsole`） |
 | 推播一直停在「發送中」 | 結果頁會寫原因；LINE 暫時失敗會自動重試約 1 小時。CloudWatch 搜 `broadcast.send` |
+| 客人傳訊息沒有自動回覆 | 自動回覆頁的「回覆紀錄」會寫原因（例如「回覆期限已過」「AI 客服已關閉」）。完全沒有紀錄的話是 Webhook 沒進來：概覽頁看 Webhook 狀態、LINE Developers 的 Webhook 有沒有開 |
+| 客人收到兩份歡迎訊息或回覆 | LINE 官方帳號管理後台自己的「自動回應訊息」「加入好友的歡迎訊息」沒關，請店家關掉 |
+| AI 客服顯示「還沒開放」 | SSM 沒有 `LineConsole/Ai/ApiKey`，或建了之後沒重啟容器（第 7 步） |
+| AI 回覆紀錄寫「AI 服務暫時沒有回應」 | Anthropic 那邊的問題或金鑰失效、額度用完：CloudWatch `/protogonos/lineconsole` 搜 `Claude API`，看狀態碼（401 金鑰錯、429 太頻繁或花費上限到了、5xx 對方故障） |
 | 資料不見、要還原 | protogonos-infra 的 `docs/RUNBOOK.md`「資料庫還原」：從 S3 每天的備份還原 |
 | 要退回上一版 | GitHub revert 那個 commit 推上 main；急的話在 ECR 把 `:main` 標籤指回上一個版本號 |

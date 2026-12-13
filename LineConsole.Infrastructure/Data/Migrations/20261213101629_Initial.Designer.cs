@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LineConsole.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261213090143_Initial")]
+    [Migration("20261213101629_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -24,6 +24,228 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.AutoReplies.AutoReplyLogEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("error");
+
+                    b.Property<DateTime>("EventAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("event_at");
+
+                    b.Property<Guid?>("FriendId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("friend_id");
+
+                    b.Property<bool>("Handoff")
+                        .HasColumnType("boolean")
+                        .HasColumnName("handoff");
+
+                    b.Property<string>("IncomingText")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("incoming_text");
+
+                    b.Property<int>("InputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("input_tokens");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime?>("LockedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("locked_at");
+
+                    b.Property<int>("OutputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("output_tokens");
+
+                    b.Property<string>("ReplyText")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("reply_text");
+
+                    b.Property<string>("ReplyToken")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("reply_token");
+
+                    b.Property<Guid?>("RuleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rule_id");
+
+                    b.Property<string>("RuleName")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("rule_name");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId", "CreatedAt");
+
+                    b.HasIndex("FriendId", "CreatedAt");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("auto_reply_logs");
+                });
+
+            modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.AutoReplies.AutoReplyRuleEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<int>("HitCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("hit_count");
+
+                    b.Property<string>("Keywords")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("keywords");
+
+                    b.Property<DateTime?>("LastHitAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_hit_at");
+
+                    b.Property<string>("Match")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("match");
+
+                    b.Property<string>("Messages")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("messages");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("TagIds")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("tag_ids");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId", "SortOrder");
+
+                    b.ToTable("auto_reply_rules");
+                });
+
+            modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.AutoReplies.AutoReplySettingsEntity", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<bool>("AiEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("ai_enabled");
+
+                    b.Property<Guid?>("AiHandoffTagId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ai_handoff_tag_id");
+
+                    b.Property<string>("AiKnowledge")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("ai_knowledge");
+
+                    b.Property<bool>("AiOutsideHoursOnly")
+                        .HasColumnType("boolean")
+                        .HasColumnName("ai_outside_hours_only");
+
+                    b.Property<bool>("AwayEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("away_enabled");
+
+                    b.Property<string>("AwayMessages")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("away_messages");
+
+                    b.Property<string>("BusinessHours")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("business_hours");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<bool>("WelcomeEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("welcome_enabled");
+
+                    b.Property<string>("WelcomeMessages")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("welcome_messages");
+
+                    b.HasKey("AccountId");
+
+                    b.HasIndex("AiHandoffTagId");
+
+                    b.ToTable("auto_reply_settings");
+                });
 
             modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.Broadcasts.BroadcastBatchEntity", b =>
                 {
@@ -93,6 +315,15 @@ namespace LineConsole.Infrastructure.Data.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("audience");
 
+                    b.Property<string>("ClickSecret")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("click_secret");
+
+                    b.Property<Guid?>("ClickTagId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("click_tag_id");
+
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("completed_at");
@@ -128,6 +359,10 @@ namespace LineConsole.Infrastructure.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
+
+                    b.Property<bool>("PersonalLinks")
+                        .HasColumnType("boolean")
+                        .HasColumnName("personal_links");
 
                     b.Property<int>("RecipientCount")
                         .HasColumnType("integer")
@@ -174,6 +409,8 @@ namespace LineConsole.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ClickTagId");
+
                     b.HasIndex("SegmentId");
 
                     b.HasIndex("AccountId", "CreatedAt");
@@ -213,6 +450,41 @@ namespace LineConsole.Infrastructure.Data.Migrations
                     b.HasIndex("AccountId");
 
                     b.ToTable("message_images");
+                });
+
+            modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.Broadcasts.TrackedLinkClickEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BroadcastId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("broadcast_id");
+
+                    b.Property<DateTime>("ClickedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("clicked_at");
+
+                    b.Property<Guid>("FriendId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("friend_id");
+
+                    b.Property<Guid>("LinkId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("link_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FriendId");
+
+                    b.HasIndex("BroadcastId", "FriendId");
+
+                    b.HasIndex("LinkId", "FriendId")
+                        .IsUnique();
+
+                    b.ToTable("tracked_link_clicks");
                 });
 
             modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.Broadcasts.TrackedLinkEntity", b =>
@@ -1377,6 +1649,22 @@ namespace LineConsole.Infrastructure.Data.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.AutoReplies.AutoReplyLogEntity", b =>
+                {
+                    b.HasOne("LineConsole.Infrastructure.Data.EfEntities.LineFriendEntity", null)
+                        .WithMany()
+                        .HasForeignKey("FriendId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.AutoReplies.AutoReplySettingsEntity", b =>
+                {
+                    b.HasOne("LineConsole.Infrastructure.Data.EfEntities.Tags.FriendTagEntity", null)
+                        .WithMany()
+                        .HasForeignKey("AiHandoffTagId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
             modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.Broadcasts.BroadcastBatchEntity", b =>
                 {
                     b.HasOne("LineConsole.Infrastructure.Data.EfEntities.Broadcasts.BroadcastEntity", "Broadcast")
@@ -1390,12 +1678,36 @@ namespace LineConsole.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.Broadcasts.BroadcastEntity", b =>
                 {
+                    b.HasOne("LineConsole.Infrastructure.Data.EfEntities.Tags.FriendTagEntity", "ClickTag")
+                        .WithMany()
+                        .HasForeignKey("ClickTagId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("LineConsole.Infrastructure.Data.EfEntities.Tags.SegmentEntity", "Segment")
                         .WithMany()
                         .HasForeignKey("SegmentId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.Navigation("ClickTag");
+
                     b.Navigation("Segment");
+                });
+
+            modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.Broadcasts.TrackedLinkClickEntity", b =>
+                {
+                    b.HasOne("LineConsole.Infrastructure.Data.EfEntities.LineFriendEntity", null)
+                        .WithMany()
+                        .HasForeignKey("FriendId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("LineConsole.Infrastructure.Data.EfEntities.Broadcasts.TrackedLinkEntity", "Link")
+                        .WithMany()
+                        .HasForeignKey("LinkId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Link");
                 });
 
             modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.Broadcasts.TrackedLinkEntity", b =>

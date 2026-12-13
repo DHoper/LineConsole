@@ -56,7 +56,7 @@ public class WebhookInboxRepository : IWebhookInboxRepository
     public async Task<List<LineWebhookEvent>> ListPendingAsync(int max, CancellationToken ct = default) =>
         (await _db.LineWebhookEvents.AsNoTracking()
             .Where(x => x.Status == LineWebhookEventStatus.Pending)
-            .OrderBy(x => x.OccurredAt)
+            .OrderBy(x => x.OccurredAt).ThenBy(x => x.ReceivedAt)
             .Take(max)
             .ToListAsync(ct))
         .Select(ToDomain).ToList();

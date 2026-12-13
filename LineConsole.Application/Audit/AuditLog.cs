@@ -37,6 +37,7 @@ public static class AuditActions
     public const string BroadcastCancelled = "broadcast.cancelled";
     public const string BroadcastDeleted = "broadcast.deleted";
     public const string BroadcastTestSent = "broadcast.test_sent";
+    public const string AutoReplyChanged = "auto_reply.changed";
 
     private static readonly Dictionary<string, string> Names = new()
     {
@@ -63,6 +64,7 @@ public static class AuditActions
         [BroadcastCancelled] = "取消預約推播",
         [BroadcastDeleted] = "刪除推播",
         [BroadcastTestSent] = "測試發送推播",
+        [AutoReplyChanged] = "修改自動回覆",
     };
 
     /// <summary>其他模組（標籤、推播…）註冊自己的動作名稱</summary>

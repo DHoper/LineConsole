@@ -107,10 +107,12 @@ public class BroadcastPublicController : ControllerBase
         return File(image.Value.Data, image.Value.ContentType);
     }
 
+    /// <summary>追蹤連結；個人連結多一段 token（知道是誰點的）</summary>
     [HttpGet("r/{code}")]
-    public async Task<IActionResult> RedirectAsync([FromRoute] string code, CancellationToken ct)
+    [HttpGet("r/{code}/{token}")]
+    public async Task<IActionResult> RedirectAsync([FromRoute] string code, [FromRoute] string? token, CancellationToken ct)
     {
-        var url = await _public.ClickAsync(code, Request.Headers.UserAgent.ToString(), ct);
+        var url = await _public.ClickAsync(code, token, Request.Headers.UserAgent.ToString(), ct);
         if (url is null)
             return new ContentResult { StatusCode = StatusCodes.Status404NotFound, Content = "找不到這個連結，可能已經失效。", ContentType = "text/plain; charset=utf-8" };
         Response.Headers.CacheControl = "no-store";   // 每次點都要回到這裡才算得到

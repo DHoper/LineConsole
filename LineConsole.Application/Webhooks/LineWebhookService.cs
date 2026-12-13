@@ -43,9 +43,11 @@ public class LineWebhookService : ILineWebhookService
 
         // LINE 設定 Webhook URL 時按「Verify」會送一個空的 events：簽章對就回 200
         var now = _time.GetUtcNow().UtcDateTime;
-        int accepted = 0, duplicates = 0;
+        int accepted = 0, duplicates = 0, index = 0;
         foreach (var e in events.EnumerateArray())
         {
+            // 同一次送來的事件，收到時間每個差 1 微秒：時間戳記一樣（同一毫秒）時照 LINE 給的順序處理
+            var receivedAt = now.AddTicks(index++ * 10);
             var webhookEventId = Str(e, "webhookEventId");
             if (string.IsNullOrEmpty(webhookEventId))
                 continue;   // 沒有事件 ID 的（非常舊的格式）無法去重，不收
@@ -57,7 +59,7 @@ public class LineWebhookService : ILineWebhookService
             var userId = e.TryGetProperty("source", out var src) ? Str(src, "userId") : null;
 
             var row = LineWebhookEvent.Receive(lineOfficialAccountId, webhookEventId, Str(e, "type") ?? "unknown", userId,
-                occurredAt, isRedelivery, e.GetRawText(), now);
+                occurredAt, isRedelivery, e.GetRawText(), receivedAt);
 
             if (await _inbox.TryAddAsync(row, ct)) accepted++;
             else duplicates++;

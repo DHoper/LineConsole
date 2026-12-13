@@ -12,6 +12,7 @@ const TagsPage = lazy(() => import('@/features/tags/pages/TagsPage'));
 const SegmentsPage = lazy(() => import('@/features/tags/pages/SegmentsPage'));
 const BroadcastsPage = lazy(() => import('@/features/broadcasts/pages/BroadcastsPage'));
 const BroadcastPage = lazy(() => import('@/features/broadcasts/pages/BroadcastPage'));
+const AutoReplyPage = lazy(() => import('@/features/autoReply/pages/AutoReplyPage'));
 const RichMenuList = lazy(() => import('@/features/richMenu/pages/RichMenuListPage'));
 const LoginPage = lazy(() => import('@/features/auth/pages/LoginPage'));
 const RegisterPage = lazy(() => import('@/features/auth/pages/RegisterPage'));
@@ -54,6 +55,7 @@ export const routes: RouteObject[] = [
                     { path: 'segments', element: <SegmentsPage /> },
                     { path: 'broadcasts', element: <BroadcastsPage /> },
                     { path: 'broadcasts/:id', element: <BroadcastPage /> },
+                    { path: 'auto-reply', element: <AutoReplyPage /> },
                     { path: 'accounts', element: <AccountsPage /> },
                     { path: 'team', element: <TeamPage /> },
                     { path: 'audit-logs', element: <AuditLogPage /> },

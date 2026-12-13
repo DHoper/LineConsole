@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { ApiResponse } from '@/features/common/types/api';
-import type { PagedResult } from '@/features/friends/api/friendsAPI';
+import type { FriendTag, PagedResult } from '@/features/friends/api/friendsAPI';
 import { axiosClient } from '@/libs/http/axiosClient';
 
 // ---------- 訊息內容 ----------
@@ -74,6 +74,10 @@ export interface Broadcast {
     createdBy: string | null;
     createdAt: string;
     updatedAt: string;
+    /** 點了連結的好友自動貼上這個標籤（標籤被刪掉時是 null） */
+    clickTag: FriendTag | null;
+    /** 點過連結的人數（只有設定了點擊標籤才知道是誰） */
+    clickers: number;
 }
 
 export interface TrackedLink {
@@ -81,6 +85,7 @@ export interface TrackedLink {
     shortUrl: string;
     clicks: number;
     lastClickedAt: string | null;
+    clickers: number;
 }
 
 export interface BroadcastDetail {
@@ -96,6 +101,7 @@ export interface SaveBroadcastInput {
     segmentId: string | null;
     messages: MessageItem[];
     trackClicks: boolean;
+    clickTagId: string | null;
 }
 
 export interface AudienceEstimate {

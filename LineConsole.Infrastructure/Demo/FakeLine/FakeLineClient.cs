@@ -245,6 +245,29 @@ public sealed partial class FakeLineClient : ILineClient
                 ["sentMessages"] = new JsonArray(messages.Select(_ => (JsonNode)new JsonObject { ["id"] = Random.Shared.NextInt64(1, long.MaxValue).ToString() }).ToArray())
             });
         }
+        // 回覆：一個回覆 token 只能用一次；免費（不扣本月則數）
+        if (method == HttpMethod.Post && path == "/v2/bot/message/reply")
+        {
+            var json = ToJsonObject(body);
+            var messages = json["messages"] as JsonArray;
+            ValidateMessages(messages);
+            var replyToken = (string?)json["replyToken"];
+            if (string.IsNullOrEmpty(replyToken) || !channel.AcceptReply(replyToken, messages!.ToJsonString()))
+                throw BadRequest("Invalid reply token");
+            return Ok(new JsonObject
+            {
+                ["sentMessages"] = new JsonArray(messages!.Select(_ => (JsonNode)new JsonObject { ["id"] = Random.Shared.NextInt64(1, long.MaxValue).ToString() }).ToArray())
+            });
+        }
+        // 「輸入中…」動畫：5～60 秒、5 的倍數
+        if (method == HttpMethod.Post && path == "/v2/bot/chat/loading/start")
+        {
+            var json = ToJsonObject(body);
+            var seconds = (int?)json["loadingSeconds"] ?? 20;
+            if (string.IsNullOrEmpty((string?)json["chatId"]) || seconds is < 5 or > 60 || seconds % 5 != 0)
+                throw BadRequest("The request body has 1 error(s)");
+            return new LineHttpResponse(202, "{}");
+        }
         if (method == HttpMethod.Post && path.StartsWith("/v2/bot/message/validate/", StringComparison.Ordinal))
         {
             ValidateMessages(ToJsonObject(body)["messages"] as JsonArray);

@@ -1,5 +1,6 @@
 using Amazon.S3;
 using LineConsole.Application.Audit;
+using LineConsole.Application.AutoReplies;
 using LineConsole.Application.Broadcasts;
 using LineConsole.Application.Common.Interfaces;
 using LineConsole.Application.Friends;
@@ -11,6 +12,8 @@ using LineConsole.Application.Tags;
 using LineConsole.Application.UserProfiles.Interfaces;
 using LineConsole.Application.Webhooks;
 using LineConsole.Application.Workspaces;
+using LineConsole.Infrastructure.AutoReplies;
+using LineConsole.Infrastructure.AutoReplies.Ai;
 using LineConsole.Infrastructure.Broadcasts;
 using LineConsole.Infrastructure.Data;
 using LineConsole.Infrastructure.Data.Repositories;
@@ -158,6 +161,27 @@ public static class DependencyInjection
         services.AddScoped<IBroadcastService, BroadcastService>();
         services.AddScoped<IBroadcastPublic, BroadcastPublic>();
         services.AddScoped<IJobHandler, BroadcastSendJob>();
+
+        // 自動回覆：歡迎訊息、關鍵字、營業時間外、AI 客服
+        // AI：展示模式用假的（不連網、不花錢）；正式環境有設金鑰（SSM LineConsole/Ai/ApiKey）才接 Claude，沒設就不能開
+        var aiOptions = new AiOptions();
+        configuration.GetSection("LineConsole:Ai").Bind(aiOptions);
+        services.AddSingleton(aiOptions);
+        if (mode == AppMode.Demo)
+            services.AddSingleton<IAiResponder, DemoAiResponder>();
+        else if (!string.IsNullOrWhiteSpace(aiOptions.ApiKey))
+            services.AddSingleton<IAiResponder, ClaudeAiResponder>();
+        else
+            services.AddSingleton<IAiResponder, UnavailableAiResponder>();
+        services.AddScoped<AiQuota>();
+        services.AddScoped<LineReplySender>();
+        services.AddScoped<IAutoReplyService, AutoReplyService>();
+        services.AddScoped<IAutoReplier, AutoReplier>();
+        services.AddSingleton<AiReplySignal>();
+        services.AddScoped<AiReplyRunner>();
+        services.AddScoped<IAiReplyRunner>(sp => sp.GetRequiredService<AiReplyRunner>());
+        services.AddScoped<AiReplyProcessor>();
+        services.AddHostedService<AiReplyWorker>();
 
         // 背景工作佇列（存在資料庫）
         services.AddSingleton<JobSignal>();

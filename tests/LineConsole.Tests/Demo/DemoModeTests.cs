@@ -97,7 +97,7 @@ public sealed class DemoModeTests : IClassFixture<DemoModeTests.DemoApp>
         }
 
         var tags = (await Data($"/api/accounts/{cafe}/tags")).EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!, t => t);
-        Assert.Equal(6, tags.Count);
+        Assert.Equal(7, tags.Count);
         Assert.True(tags["對優惠有興趣"].GetProperty("friendCount").GetInt32() > 0);   // 歷史訊息裡有「優惠」，規則自動貼的
         Assert.True(tags["想邀請朋友"].GetProperty("friendCount").GetInt32() > 0);     // 點了會員選單的 Postback 區塊
         Assert.Equal(4, (await Data($"/api/accounts/{cafe}/tag-rules")).GetArrayLength());
@@ -145,6 +145,8 @@ public sealed class DemoModeTests : IClassFixture<DemoModeTests.DemoApp>
         Assert.Equal("VIP 與常客", members.GetProperty("segmentName").GetString());
         Assert.Equal(30, members.GetProperty("sentCount").GetInt32());   // 常客 30 位（VIP 都在裡面）
         Assert.True(members.GetProperty("clicks").GetInt32() > 0, members.ToString());
+        Assert.Equal(12, members.GetProperty("clickers").GetInt32());   // 個人連結：30 × 41% 位點過，知道是誰
+        Assert.Equal("對優惠有興趣", members.GetProperty("clickTag").GetProperty("name").GetString());
 
         var scheduled = list["聖誕節預購開跑"];
         Assert.Equal("Scheduled", scheduled.GetProperty("status").GetString());
@@ -155,6 +157,54 @@ public sealed class DemoModeTests : IClassFixture<DemoModeTests.DemoApp>
         Assert.True(quota.GetProperty("available").GetBoolean(), quota.ToString());
         Assert.True(quota.GetProperty("used").GetInt32() > 0, quota.ToString());
         Assert.Equal(quota.GetProperty("limit").GetInt32() - quota.GetProperty("used").GetInt32(), quota.GetProperty("remaining").GetInt32());
+    }
+
+    [Fact]
+    public async Task 展示資料有自動回覆_回覆紀錄看得到歡迎_關鍵字_AI和轉真人()
+    {
+        var token = (await LoginAsync("demo@lineconsole.dev", "Demo1234")).GetProperty("token").GetString()!;
+        var accounts = await AccountsAsync(token);
+        string Id(string name) => accounts.First(a => a.GetProperty("channelName").GetString() == name).GetProperty("id").GetString()!;
+
+        async Task<JsonElement> Data(string url)
+        {
+            var res = await _client.SendAsync(Get(url, token), Ct);
+            res.EnsureSuccessStatusCode();
+            return (await res.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("data");
+        }
+
+        var cafe = Id("LineConsole 咖啡館");
+        var settings = await Data($"/api/accounts/{cafe}/auto-reply");
+        Assert.True(settings.GetProperty("welcomeEnabled").GetBoolean());
+        Assert.True(settings.GetProperty("awayEnabled").GetBoolean());
+        Assert.True(settings.GetProperty("aiEnabled").GetBoolean());
+        Assert.Equal("週一 08:00–20:00；週二 休息；週三～週五 08:00–20:00；週六、週日 09:00–21:00", settings.GetProperty("hoursSummary").GetString());
+        Assert.True(settings.GetProperty("ai").GetProperty("available").GetBoolean());
+        Assert.Equal(3, settings.GetProperty("ai").GetProperty("usedThisMonth").GetInt32());   // 兩則 AI 回答＋一則轉真人
+
+        var rules = (await Data($"/api/accounts/{cafe}/auto-reply/rules")).EnumerateArray().ToList();
+        Assert.Equal(["菜單", "營業時間", "集點卡", "訂位", "本週優惠"], rules.Select(r => r.GetProperty("name").GetString()));
+        Assert.Equal(1, rules[1].GetProperty("hitCount").GetInt32());
+
+        var logs = (await Data($"/api/accounts/{cafe}/auto-reply/logs")).GetProperty("items").EnumerateArray().ToList();
+        Assert.All(logs, l => Assert.Equal("Sent", l.GetProperty("status").GetString()));
+        var byText = logs.Where(l => l.GetProperty("incomingText").ValueKind == JsonValueKind.String)
+            .ToDictionary(l => l.GetProperty("incomingText").GetString()!, l => l);
+        Assert.Single(logs, l => l.GetProperty("kind").GetString() == "Welcome");
+        Assert.Equal("Keyword", byText["請問營業時間？"].GetProperty("kind").GetString());
+        Assert.Contains("燕麥奶", byText["拿鐵可以換燕麥奶嗎？"].GetProperty("replyText").GetString());
+        Assert.Contains("插座", byText["靠窗座位有插座嗎？"].GetProperty("replyText").GetString());
+        var complaint = byText["我上週買的蛋糕有問題，想客訴"];
+        Assert.Equal("Ai", complaint.GetProperty("kind").GetString());
+        Assert.True(complaint.GetProperty("handoff").GetBoolean());
+
+        var tags = (await Data($"/api/accounts/{cafe}/tags")).EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!, t => t);
+        Assert.Equal(1, tags["需要真人回覆"].GetProperty("friendCount").GetInt32());
+
+        // 選物店只開歡迎訊息
+        var shop = await Data($"/api/accounts/{Id("LineConsole 選物店")}/auto-reply");
+        Assert.True(shop.GetProperty("welcomeEnabled").GetBoolean());
+        Assert.False(shop.GetProperty("aiEnabled").GetBoolean());
     }
 
     [Fact]

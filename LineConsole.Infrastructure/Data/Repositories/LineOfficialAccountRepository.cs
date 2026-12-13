@@ -120,6 +120,11 @@ public class LineOfficialAccountRepository : ILineOfficialAccountRepository
         await _db.MessageImages.Where(i => i.AccountId == lineOfficialAccountId).ExecuteDeleteAsync(ct);
         await _media.DeleteAsync(imageIds, ct);
 
+        // 自動回覆（設定裡的「AI 轉真人標籤」會被下面刪標籤擋住，所以先刪）
+        await _db.AutoReplyLogs.Where(l => l.AccountId == lineOfficialAccountId).ExecuteDeleteAsync(ct);
+        await _db.AutoReplyRules.Where(r => r.AccountId == lineOfficialAccountId).ExecuteDeleteAsync(ct);
+        await _db.AutoReplySettings.Where(s => s.AccountId == lineOfficialAccountId).ExecuteDeleteAsync(ct);
+
         // 標籤、分眾（直接刪，不用先載入）
         await _db.SegmentMenuRules.Where(r => r.AccountId == lineOfficialAccountId).ExecuteDeleteAsync(ct);
         await _db.Segments.Where(s => s.AccountId == lineOfficialAccountId).ExecuteDeleteAsync(ct);

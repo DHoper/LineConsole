@@ -1,8 +1,10 @@
-﻿using LineConsole.Application.Exceptions;
+﻿using LineConsole.Application.AutoReplies;
+using LineConsole.Application.Exceptions;
 using LineConsole.Application.Infrastructure.Interfaces;
 using LineConsole.Application.LineOfficialAccounts.Interfaces;
 using LineConsole.Application.Tags;
 using LineConsole.Domain.Entities;
+using Microsoft.Extensions.Logging;
 
 namespace LineConsole.Application.Webhooks;
 
@@ -19,6 +21,7 @@ public interface IWebhookEventProcessor
 /// - message：更新最後互動時間。
 /// - postback（點了圖文選單的 Postback 區塊）：記下這位好友。
 /// - 以上都會套用自動貼標規則（<see cref="IAutoTagger"/>）。
+/// - 加入好友、傳訊息再交給自動回覆（<see cref="IAutoReplier"/>）：自動回覆出錯不影響這筆事件。
 /// - 其他類型：標成略過，留著當紀錄。
 /// 比目前狀態舊的事件不會蓋掉新的狀態（交給 <see cref="LineFriend"/> 判斷）。每筆各自存檔，一筆失敗不影響其他筆。
 /// </summary>
@@ -29,17 +32,21 @@ public class WebhookEventProcessor : IWebhookEventProcessor
     private readonly ILineOfficialAccountRepository _accounts;
     private readonly ILineClient _line;
     private readonly IAutoTagger _autoTagger;
+    private readonly IAutoReplier _autoReplier;
     private readonly TimeProvider _time;
+    private readonly ILogger<WebhookEventProcessor> _logger;
 
     public WebhookEventProcessor(IWebhookInboxRepository inbox, IFriendRepository friends, ILineOfficialAccountRepository accounts, ILineClient line,
-        IAutoTagger autoTagger, TimeProvider time)
+        IAutoTagger autoTagger, IAutoReplier autoReplier, TimeProvider time, ILogger<WebhookEventProcessor> logger)
     {
         _inbox = inbox;
         _friends = friends;
         _accounts = accounts;
         _line = line;
         _autoTagger = autoTagger;
+        _autoReplier = autoReplier;
         _time = time;
+        _logger = logger;
     }
 
     public async Task<int> ProcessPendingAsync(int max = 100, CancellationToken ct = default)
@@ -85,6 +92,18 @@ public class WebhookEventProcessor : IWebhookEventProcessor
 
                     if (e.EventType != "unfollow")
                         await _autoTagger.ApplyAsync(e, friend.Id, followChanged: e.EventType == "follow" && counted, ct);
+
+                    if (e.EventType is "follow" or "message")
+                    {
+                        try
+                        {
+                            await _autoReplier.HandleAsync(e, friend, followChanged: e.EventType == "follow" && counted, ct);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            _logger.LogError(ex, "自動回覆失敗（事件 {EventId}）", e.WebhookEventId);
+                        }
+                    }
 
                     if (counted) e.MarkProcessed(now);
                     else e.MarkIgnored(now, "狀態沒有改變（過時或重複的事件）");

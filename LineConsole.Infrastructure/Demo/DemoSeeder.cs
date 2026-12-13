@@ -1,4 +1,5 @@
 using LineConsole.Application.Audit;
+using LineConsole.Application.AutoReplies;
 using LineConsole.Application.Broadcasts;
 using LineConsole.Application.Common.Interfaces;
 using LineConsole.Application.Common.Models;
@@ -15,8 +16,10 @@ using LineConsole.Application.Tags;
 using LineConsole.Application.Webhooks;
 using LineConsole.Application.Workspaces;
 using LineConsole.Domain.Entities;
+using LineConsole.Infrastructure.AutoReplies;
 using LineConsole.Infrastructure.Broadcasts;
 using LineConsole.Infrastructure.Data;
+using LineConsole.Infrastructure.Data.EfEntities.Broadcasts;
 using LineConsole.Infrastructure.Demo.FakeLine;
 using LineConsole.Infrastructure.Identity;
 using LineConsole.Infrastructure.Tags;
@@ -142,8 +145,8 @@ public static class DemoSeeder
         // 推播：真的按「立即發送」，由下面的背景工作送到假 LINE，送完再把時間改成幾天前、補上點擊數
         var broadcasts = ActivatorUtilities.CreateInstance<BroadcastService>(services, (IOfficialAccountAccess)access, (IAuditLog)audit);
         var sentBroadcasts = new List<(Guid Id, DemoData.DemoBroadcast Demo)>();
-        foreach (var (id, _) in tagIds)
-            sentBroadcasts.AddRange(await SeedBroadcastsAsync(id, broadcasts, db, zone, now, ct));
+        foreach (var (id, ids) in tagIds)
+            sentBroadcasts.AddRange(await SeedBroadcastsAsync(id, ids, broadcasts, db, zone, now, ct));
 
         var runner = services.GetRequiredService<IJobRunner>();
         while (await runner.RunDueAsync(10, ct) > 0)
@@ -152,8 +155,15 @@ public static class DemoSeeder
 
         // 推播是背景工作（另一個資料庫連線）送的：先丟掉這裡記住的舊狀態，才讀得到送完的數字
         db.ChangeTracker.Clear();
+        var clicks = services.GetRequiredService<IBroadcastPublic>();
         foreach (var (id, demo) in sentBroadcasts)
-            await BackdateBroadcastAsync(db, id, demo, now.UtcDateTime, ct);
+            await BackdateBroadcastAsync(db, clicks, id, demo, now.UtcDateTime, ct);
+
+        // 自動回覆：設好之後「剛剛」有人加好友、傳訊息，回覆紀錄裡就看得到關鍵字、AI、轉真人的例子
+        var autoReplies = ActivatorUtilities.CreateInstance<AutoReplyService>(services, (IOfficialAccountAccess)access, (IAuditLog)audit);
+        foreach (var (id, demo) in created)
+            await SeedAutoRepliesAsync(id, demo, tagIds.GetValueOrDefault(id), autoReplies, simulator, processor, db, time, ct);
+        await services.GetRequiredService<IAiReplyRunner>().RunPendingAsync(DemoData.LiveMessages.Length, ct);
 
         await team.InviteAsync(new InviteMemberInput { Email = DemoData.InvitedStaffEmail, Role = WorkspaceRole.Member }, ct);
     }
@@ -167,6 +177,46 @@ public static class DemoSeeder
             await tags.CreateRuleAsync(accountId, new SaveTagRuleInput(ids[tag], AutoTagTrigger.Keyword, keyword, KeywordMatch.Contains), ct);
         await tags.CreateRuleAsync(accountId, new SaveTagRuleInput(ids["想邀請朋友"], AutoTagTrigger.Postback, DemoData.InvitePostback), ct);
         return ids;
+    }
+
+    private static async Task SeedAutoRepliesAsync(Guid accountId, DemoData.Account demo, Dictionary<string, Guid>? tagIds,
+        AutoReplyService autoReplies, DemoWebhookSimulator simulator, IWebhookEventProcessor processor, ApplicationDbContext db, TimeProvider time,
+        CancellationToken ct)
+    {
+        static List<MessageItem> Text(string text) => [new MessageItem { Type = MessageKinds.Text, Text = text }];
+
+        if (tagIds is null)
+        {
+            await autoReplies.SaveWelcomeAsync(accountId, new SaveWelcomeInput(true, Text(DemoData.ShopWelcomeText)), ct);
+            return;
+        }
+
+        await autoReplies.SaveWelcomeAsync(accountId, new SaveWelcomeInput(true, Text(DemoData.WelcomeText)), ct);
+        var hours = new BusinessHours(DemoData.Hours
+            .Select(h => new BusinessDay(h.Day, h.Start is not null, h.Start is null ? [] : [new TimeRange(h.Start, h.End!)]))
+            .ToList());
+        await autoReplies.SaveAwayAsync(accountId, new SaveAwayInput(true, Text(DemoData.AwayText), hours), ct);
+        foreach (var rule in DemoData.ReplyRules)
+            await autoReplies.CreateRuleAsync(accountId, new SaveAutoReplyRuleInput(rule.Name, [.. rule.Keywords],
+                rule.Exact ? KeywordMatch.Exact : KeywordMatch.Contains, Text(rule.Reply), rule.Tag is null ? null : [tagIds[rule.Tag]]), ct);
+        await autoReplies.SaveAiAsync(accountId, new SaveAiInput(true, DemoData.AiKnowledge, tagIds[DemoData.HandoffTag]), ct);
+
+        // 「剛剛」一位新朋友加入（歡迎訊息），幾位好友傳訊息（關鍵字、AI 回答、AI 轉真人）
+        var rng = new Random(31);
+        var now = time.GetUtcNow().UtcDateTime;
+        var senders = await db.LineFriends.AsNoTracking()
+            .Where(f => f.AccountId == accountId && f.Status == LineFriendStatus.Following)
+            .OrderBy(f => f.LineUserId).Select(f => f.LineUserId).Take(40).ToListAsync(ct);
+        var events = new List<System.Text.Json.Nodes.JsonObject>
+        {
+            DemoWebhookSimulator.Event("follow", DemoWebhookSimulator.NewUserId(rng), now.AddSeconds(-20), rng)
+        };
+        events.AddRange(DemoData.LiveMessages.Select((text, i) =>
+            DemoWebhookSimulator.Event("message", senders[(i * 7 + 3) % senders.Count], now.AddSeconds(-15 + i * 3), rng, text: text)));
+        await simulator.SendAsync(accountId, events, ct);
+        while (await processor.ProcessPendingAsync(500, ct) > 0)
+        {
+        }
     }
 
     private static async Task SeedSegmentsAsync(Guid accountId, Dictionary<string, Guid> tagIds, TagService tags, SegmentService segments,
@@ -204,8 +254,8 @@ public static class DemoSeeder
         await segmentMenus.CreateRuleAsync(accountId, new SaveSegmentMenuRuleInput(members.Id, memberMenu.LineRichMenuId), ct);
     }
 
-    private static async Task<List<(Guid, DemoData.DemoBroadcast)>> SeedBroadcastsAsync(Guid accountId, BroadcastService broadcasts,
-        ApplicationDbContext db, TimeZoneInfo zone, DateTimeOffset now, CancellationToken ct)
+    private static async Task<List<(Guid, DemoData.DemoBroadcast)>> SeedBroadcastsAsync(Guid accountId, Dictionary<string, Guid> tagIds,
+        BroadcastService broadcasts, ApplicationDbContext db, TimeZoneInfo zone, DateTimeOffset now, CancellationToken ct)
     {
         var segmentIds = await db.Segments.AsNoTracking().Where(s => s.AccountId == accountId).ToDictionaryAsync(s => s.Name, s => s.Id, ct);
         var sent = new List<(Guid, DemoData.DemoBroadcast)>();
@@ -220,7 +270,8 @@ public static class DemoSeeder
                 });
             var segmentId = demo.Segment is null ? (Guid?)null : segmentIds[demo.Segment];
             var draft = await broadcasts.CreateAsync(accountId, new SaveBroadcastInput(demo.Name,
-                segmentId is null ? BroadcastAudience.All : BroadcastAudience.Segment, segmentId, messages), ct);
+                segmentId is null ? BroadcastAudience.All : BroadcastAudience.Segment, segmentId, messages,
+                ClickTagId: demo.ClickTag is null ? null : tagIds[demo.ClickTag]), ct);
 
             if (demo.SentDaysAgo is not null)
             {
@@ -238,11 +289,32 @@ public static class DemoSeeder
         return sent;
     }
 
-    /// <summary>把剛送出的展示推播改成「N 天前送的」，點擊數按比例補上（只有展示資料會這樣做）</summary>
-    private static async Task BackdateBroadcastAsync(ApplicationDbContext db, Guid broadcastId, DemoData.DemoBroadcast demo, DateTime now,
-        CancellationToken ct)
+    /// <summary>
+    /// 把剛送出的展示推播改成「N 天前送的」，點擊數按比例補上（只有展示資料會這樣做）。
+    /// 個人連結的推播：照比例挑收件人，真的去點他們的連結（記下是誰、貼上標籤），三個人裡有一個點兩次。
+    /// </summary>
+    private static async Task BackdateBroadcastAsync(ApplicationDbContext db, IBroadcastPublic clicks, Guid broadcastId, DemoData.DemoBroadcast demo,
+        DateTime now, CancellationToken ct)
     {
         var b = await db.Broadcasts.FirstAsync(x => x.Id == broadcastId, ct);
+        if (b.PersonalLinks)
+        {
+            var users = (await db.BroadcastBatches.AsNoTracking().Where(x => x.BroadcastId == b.Id && x.Status == BroadcastBatchStatus.Sent)
+                    .Select(x => x.UserIds).ToListAsync(ct))
+                .SelectMany(json => System.Text.Json.JsonSerializer.Deserialize<string[]>(json) ?? []).ToList();
+            var friendIds = await db.LineFriends.AsNoTracking().Where(f => f.AccountId == b.AccountId && users.Contains(f.LineUserId))
+                .OrderBy(f => f.LineUserId).Select(f => f.Id).ToListAsync(ct);
+            var codes = await db.TrackedLinks.AsNoTracking().Where(x => x.BroadcastId == b.Id).Select(x => x.Code).ToListAsync(ct);
+            var clickers = friendIds.Take((int)Math.Round(friendIds.Count * demo.ClickRate)).ToList();
+            for (var i = 0; i < clickers.Count; i++)
+            {
+                var token = ClickToken.Create(b.ClickSecret!, clickers[i]);
+                foreach (var code in codes)
+                    for (var n = 0; n < (i % 3 == 0 ? 2 : 1); n++)
+                        await clicks.ClickAsync(code, token, PhoneUserAgent, ct);
+            }
+            await db.Entry(b).ReloadAsync(ct);
+        }
         var sentAt = now.AddDays(-demo.SentDaysAgo!.Value).Date.AddHours(3);   // 台灣時間上午 11 點
         var shift = sentAt - (b.StartedAt ?? now);
         b.CreatedAt = sentAt.AddHours(-20);
@@ -258,15 +330,21 @@ public static class DemoSeeder
         foreach (var link in links)
         {
             link.CreatedAt = sentAt;
-            link.Clicks = (int)Math.Round(b.SentCount * demo.ClickRate / links.Count);
+            if (!b.PersonalLinks)
+                link.Clicks = (int)Math.Round(b.SentCount * demo.ClickRate / links.Count);
             link.LastClickedAt = link.Clicks > 0 ? sentAt.AddHours(30) : null;
         }
+        var rng = new Random(5);
+        foreach (var click in await db.TrackedLinkClicks.Where(x => x.BroadcastId == broadcastId).OrderBy(x => x.FriendId).ToListAsync(ct))
+            click.ClickedAt = sentAt.AddMinutes(rng.Next(3, 30 * 60));
 
         var audit = await db.AuditLogs.Where(a => a.Action == AuditActions.BroadcastScheduled && a.Target == b.Name).ToListAsync(ct);
         foreach (var entry in audit)
             entry.CreatedAt = sentAt;
         await db.SaveChangesAsync(ct);
     }
+
+    private const string PhoneUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Line/14.0.0";
 
     private static RichMenuDTO ToDto(DemoData.Menu m) => new()
     {

@@ -140,6 +140,145 @@ public sealed class BroadcastTests(SaasTestApp app) : IClassFixture<SaasTestApp>
     }
 
     [Fact]
+    public async Task 點了連結貼標籤_每人拿到自己的連結_知道是誰點的_改過的連結不算()
+    {
+        var shop = await NewShopAsync(3);
+        var tagId = (await shop.Owner.OkAsync(shop.Owner.PostAsync($"/api/accounts/{shop.Id}/tags", new { name = "點過新品", color = "red" })))
+            .GetProperty("id").GetString()!;
+        var segment = await SegmentAsync(shop, "全部", new { });
+        object Input(object? clickTagId, bool track = true, string audience = "Segment", string text = "新品來了 https://example.com/new") => new
+        {
+            name = "新品", audience, segmentId = segment, trackClicks = track, clickTagId,
+            messages = new object[]
+            {
+                Text(text),
+                new { type = "buttons", text = "黑糖肉桂拿鐵", buttons = new[] { new { label = "看介紹", action = "uri", value = "https://example.com/new" } } }
+            }
+        };
+
+        var (_, noTracking) = await shop.Owner.PostAsync($"/api/accounts/{shop.Id}/broadcasts", Input(tagId, track: false));
+        Assert.Equal("CLICK_TAG_NEEDS_TRACKING", ErrorCode(noTracking));
+        var (_, unknown) = await shop.Owner.PostAsync($"/api/accounts/{shop.Id}/broadcasts", Input(Guid.NewGuid()));
+        Assert.Equal("TAG_NOT_FOUND", ErrorCode(unknown));
+
+        // 第一位 LINE 回 400（例如已經封鎖）：跳過他，其他人照送
+        var id = await CreateAsync(shop, Input(tagId));
+        Line[shop.Token].FailNextSends(HttpStatusCode.BadRequest);
+        await ScheduleAsync(shop, id, null);
+        await app.RunJobsAsync();
+
+        var detail = await DetailAsync(shop, id);
+        var b = detail.GetProperty("broadcast");
+        Assert.Equal("Sent", b.GetProperty("status").GetString());
+        Assert.Equal(3, b.GetProperty("recipientCount").GetInt32());
+        Assert.Equal(2, b.GetProperty("sentCount").GetInt32());
+        Assert.Equal(1, b.GetProperty("failedCount").GetInt32());
+        Assert.Contains("1 位沒送到", b.GetProperty("lastError").GetString());
+        Assert.Equal("點過新品", b.GetProperty("clickTag").GetProperty("name").GetString());
+
+        var sent = Line[shop.Token].Sent;
+        Assert.Equal(2, sent.Count);
+        Assert.All(sent, s => Assert.Equal("push", s.Kind));
+        var link = Assert.Single(detail.GetProperty("links").EnumerateArray());
+        var path = new Uri(link.GetProperty("shortUrl").GetString()!).AbsolutePath;
+        var personal = sent.Select(s =>
+        {
+            var urls = System.Text.RegularExpressions.Regex.Matches(s.Messages, System.Text.RegularExpressions.Regex.Escape(path) + "/[A-Za-z0-9_-]{34}")
+                .Select(m => m.Value).Distinct().ToList();
+            return Assert.Single(urls);   // 文字和按鈕裡的同一個網址，換成同一條個人連結
+        }).ToList();
+        Assert.NotEqual(personal[0], personal[1]);
+        Assert.DoesNotContain("__lc_click__", string.Join("", sent.Select(s => s.Messages)));
+
+        var client = app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+        async Task ClickAsync(string url, string ua = Phone)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.TryAddWithoutValidation("User-Agent", ua);
+            var res = await client.SendAsync(req, Ct);
+            Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
+            Assert.Equal("https://example.com/new", res.Headers.Location!.ToString());
+        }
+        async Task<int> TaggedAsync() =>
+            (await shop.Owner.OkAsync(shop.Owner.GetAsync($"/api/accounts/{shop.Id}/friends?tagId={tagId}"))).GetProperty("total").GetInt32();
+
+        // 同一個人點兩次：點擊 2 次、1 位；LINE 的網址預覽不算；貼上標籤
+        await ClickAsync(personal[0]);
+        await ClickAsync(personal[0]);
+        await ClickAsync(personal[0], "facebookexternalhit/1.1;line-poker/1.0");
+        detail = await DetailAsync(shop, id);
+        Assert.Equal(2, detail.GetProperty("links")[0].GetProperty("clicks").GetInt32());
+        Assert.Equal(1, detail.GetProperty("links")[0].GetProperty("clickers").GetInt32());
+        Assert.Equal(1, detail.GetProperty("broadcast").GetProperty("clickers").GetInt32());
+        Assert.Equal(1, await TaggedAsync());
+
+        // 連結被改過（簽章對不上）、或是一般的連結：一樣轉過去，算點擊，但不知道是誰
+        await ClickAsync(personal[1][..^1] + (personal[1][^1] == 'A' ? 'B' : 'A'));
+        await ClickAsync(path);
+        await ClickAsync(path + "/" + new string('!', ClickToken.Length));   // 亂打的也不會出錯
+        detail = await DetailAsync(shop, id);
+        Assert.Equal(5, detail.GetProperty("links")[0].GetProperty("clicks").GetInt32());
+        Assert.Equal(1, detail.GetProperty("broadcast").GetProperty("clickers").GetInt32());
+        Assert.Equal(1, await TaggedAsync());
+
+        await ClickAsync(personal[1]);
+        Assert.Equal(2, (await DetailAsync(shop, id)).GetProperty("broadcast").GetProperty("clickers").GetInt32());
+        Assert.Equal(2, await TaggedAsync());
+
+        // 複製會帶著標籤設定；訊息裡沒有網址就照原本的方式發（不用一位一位發）
+        var copy = await shop.Owner.OkAsync(shop.Owner.PostAsync($"/api/accounts/{shop.Id}/broadcasts/{id}/duplicate"));
+        Assert.Equal(tagId, copy.GetProperty("clickTag").GetProperty("id").GetString());
+        var noUrl = await CreateAsync(shop, new { name = "沒網址", audience = "All", clickTagId = tagId, messages = new[] { Text("早安") } });
+        await ScheduleAsync(shop, noUrl, null);
+        await app.RunJobsAsync();
+        Assert.Equal("broadcast", Line[shop.Token].Sent.Last().Kind);
+
+        // 發給全部好友＋貼標籤：改成一位一位發給名單上的好友。中途 LINE 500 → 重試；第一位其實已經送到（LINE 收過他的金鑰）→ 不會收到兩次
+        var all = await CreateAsync(shop, Input(tagId, audience: "All"));
+        var before = Line[shop.Token].Sent.Count;
+        Line[shop.Token].FailNextSends(HttpStatusCode.InternalServerError);
+        await ScheduleAsync(shop, all, null);
+        await app.RunJobsAsync();
+        var batch = Assert.Single(await BatchesAsync(all));
+        var users = JsonSerializer.Deserialize<string[]>(batch.UserIds)!;
+        Assert.Equal(3, users.Length);
+        Line[shop.Token].Accept(ClickToken.RetryKey(batch.RetryKey, users[0]).ToString(), "push", [users[0]], 1, "[]");
+        await MakeJobsDueAsync();
+        await app.RunJobsAsync();
+        b = (await DetailAsync(shop, all)).GetProperty("broadcast");
+        Assert.Equal("Sent", b.GetProperty("status").GetString());
+        Assert.Equal(3, b.GetProperty("sentCount").GetInt32());
+        var pushed = Line[shop.Token].Sent.Skip(before).ToList();
+        Assert.Equal(3, pushed.Count);
+        Assert.Equal(users.Order(), pushed.SelectMany(s => s.To).Order());
+
+        // 標籤刪掉：推播還在，之後點的不再貼標
+        await shop.Owner.OkAsync(shop.Owner.DeleteAsync($"/api/accounts/{shop.Id}/tags/{tagId}"));
+        Assert.Equal(JsonValueKind.Null, (await DetailAsync(shop, id)).GetProperty("broadcast").GetProperty("clickTag").ValueKind);
+        await ClickAsync(personal[0]);
+    }
+
+    [Fact]
+    public void 個人連結的簽章_改一個字就認不出來_重試金鑰固定()
+    {
+        var secret = ClickToken.NewSecret();
+        var friend = Guid.NewGuid();
+        var token = ClickToken.Create(secret, friend);
+        Assert.Equal(ClickToken.Length, token.Length);
+        Assert.Equal(friend, ClickToken.Verify(secret, token));
+        Assert.Null(ClickToken.Verify(ClickToken.NewSecret(), token));   // 別則推播的金鑰
+        Assert.Null(ClickToken.Verify(secret, token[..^1] + (token[^1] == 'A' ? 'B' : 'A')));
+        Assert.Null(ClickToken.Verify(secret, ClickToken.Create(secret, Guid.NewGuid())[..22] + token[22..]));   // 換成別人的 ID
+        Assert.Null(ClickToken.Verify(secret, "short"));
+        Assert.Null(ClickToken.Verify(secret, new string('!', ClickToken.Length)));
+
+        var key = Guid.NewGuid();
+        Assert.Equal(ClickToken.RetryKey(key, "U1"), ClickToken.RetryKey(key, "U1"));
+        Assert.NotEqual(ClickToken.RetryKey(key, "U1"), ClickToken.RetryKey(key, "U2"));
+        Assert.Equal('4', ClickToken.RetryKey(key, "U1").ToString()[14]);   // UUID 第 4 版
+    }
+
+    [Fact]
     public async Task 發給分眾_1200人分3批_中途失敗重試_已送的不會再送_LINE收過的金鑰算成功()
     {
         var shop = await NewShopAsync(1200);

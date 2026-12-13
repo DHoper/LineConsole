@@ -22,11 +22,15 @@ namespace LineConsole.Infrastructure.Broadcasts;
 /// 2. 一批一批送：成功（或 LINE 回 409「這把金鑰送過了」）就記下來；暫時失敗（429 太頻繁、5xx、連不上）丟例外，佇列稍後重試，
 ///    已經送出的批次不會再送，沒送出的批次用同一把金鑰重送，好友不會收到兩次。
 /// 3. LINE 說「本月則數用完」或訊息格式錯：剩下的批次都標失敗，不再重試。
+/// 有設定「點了連結貼標籤」時改成一位一位發（push），每個人的連結帶自己的簽章，才知道是誰點的；則數跟 multicast 一樣。
 /// </summary>
 public sealed class BroadcastSendJob : IJobHandler
 {
     public const string JobType = "broadcast.send";
     public const int BatchSize = 500;
+
+    /// <summary>個人連結一位一位發：每批 100 人，進度存得比較勤</summary>
+    public const int PersonalBatchSize = 100;
 
     /// <summary>重試間隔 30 秒起每次加倍（最多 1 小時），8 次大約 1 小時內，在 LINE 重試金鑰的 24 小時有效期內</summary>
     public const int MaxAttempts = 8;
@@ -97,14 +101,30 @@ public sealed class BroadcastSendJob : IJobHandler
 
         foreach (var batch in batches)
         {
-            object body = b.Audience == BroadcastAudience.All
-                ? new { messages }
-                : new { to = JsonSerializer.Deserialize<string[]>(batch.UserIds), messages };
+            var sent = batch.RecipientCount;
             try
             {
                 // LINE 回 409（這把重試金鑰已經收過：上次其實送出去了，只是沒收到回應）不會丟例外，直接算成功
-                await _line.SendAsync(HttpMethod.Post, endpoint, token, body,
-                    new Dictionary<string, string> { ["X-Line-Retry-Key"] = batch.RetryKey.ToString() }, ct: ct);
+                if (b.PersonalLinks)
+                {
+                    var (done, failure) = await SendPersonalAsync(b, batch, token, ct);
+                    if (done == 0 && failure is not null)
+                    {
+                        // 這批一個都送不出去：多半是訊息本身的問題，後面也不用試了
+                        await FailRemainingAsync(b, failure, ct);
+                        await FinishAsync(b, failure, ct);
+                        throw new PermanentJobException(failure);
+                    }
+                    sent = done;
+                    batch.Error = failure;
+                }
+                else
+                {
+                    object body = b.Audience == BroadcastAudience.All
+                        ? new { messages }
+                        : new { to = JsonSerializer.Deserialize<string[]>(batch.UserIds), messages };
+                    await _line.SendAsync(HttpMethod.Post, endpoint, token, body, RetryHeader(batch.RetryKey), ct: ct);
+                }
             }
             catch (LineApiException ex) when (IsPermanent(ex, out var reason))
             {
@@ -134,12 +154,46 @@ public sealed class BroadcastSendJob : IJobHandler
             // 已經送到 LINE 了，接下來的事不要被取消打斷（不然重開機後會以為沒送，雖然金鑰會擋，但數字會錯）
             batch.Status = BroadcastBatchStatus.Sent;
             batch.SentAt = Now;
-            b.SentCount += batch.RecipientCount;
+            b.SentCount += sent;
             b.LastError = null;
             await _db.SaveChangesAsync(CancellationToken.None);
         }
 
         await FinishAsync(b, null, ct);
+    }
+
+    private static Dictionary<string, string> RetryHeader(Guid key) => new() { ["X-Line-Retry-Key"] = key.ToString() };
+
+    /// <summary>
+    /// 個人連結：這批的人一位一位發，連結換成各自的。
+    /// 某個人送不到（LINE 回 400，例如已經封鎖）就跳過，繼續送下一位；回傳送出幾位、最後一個送不到的原因。
+    /// 暫時性的錯誤直接丟出去，整批稍後重送（送過的人 LINE 認得金鑰，不會收到兩次）。
+    /// </summary>
+    private async Task<(int Done, string? Failure)> SendPersonalAsync(BroadcastEntity b, BroadcastBatchEntity batch, string token, CancellationToken ct)
+    {
+        var users = JsonSerializer.Deserialize<string[]>(batch.UserIds) ?? [];
+        var friendIds = await _db.LineFriends.AsNoTracking()
+            .Where(f => f.AccountId == b.AccountId && users.Contains(f.LineUserId))
+            .ToDictionaryAsync(f => f.LineUserId, f => f.Id, ct);
+        int done = 0, skipped = 0;
+        string? failure = null;
+        foreach (var userId in users)
+        {
+            var link = friendIds.TryGetValue(userId, out var friendId) ? "/" + ClickToken.Create(b.ClickSecret!, friendId) : "";
+            using var messages = JsonDocument.Parse(b.LinePayload!.Replace(ClickToken.Placeholder, link, StringComparison.Ordinal));
+            try
+            {
+                await _line.SendAsync(HttpMethod.Post, "/v2/bot/message/push", token, new { to = userId, messages = messages.RootElement },
+                    RetryHeader(ClickToken.RetryKey(batch.RetryKey, userId)), ct: ct);
+                done++;
+            }
+            catch (LineApiException ex) when (ex.StatusCode == HttpStatusCode.BadRequest)
+            {
+                skipped++;
+                failure = $"{skipped} 位沒送到：" + LineErrorText.Of(ex);
+            }
+        }
+        return (done, failure is null ? null : failure.Length > 500 ? failure[..500] : failure);
     }
 
     /// <summary>產生追蹤連結、送給 LINE 的訊息、收件人批次。回傳錯誤原因代表發不出去</summary>
@@ -157,22 +211,48 @@ public sealed class BroadcastSendJob : IJobHandler
         }
 
         var links = new Dictionary<string, string>(StringComparer.Ordinal);
+        var urls = b.TrackClicks ? LineMessages.Urls(messages).Where(u => u.Length <= 1000).ToList() : [];
+        // 要知道誰點了：訊息裡有網址才需要一位一位發
+        b.PersonalLinks = b.ClickTagId is not null && urls.Count > 0;
+        if (b.PersonalLinks)
+            b.ClickSecret = ClickToken.NewSecret();
         if (b.TrackClicks)
         {
-            foreach (var url in LineMessages.Urls(messages).Where(u => u.Length <= 1000))
+            foreach (var url in urls)
             {
                 var code = NewCode();
                 _db.TrackedLinks.Add(new TrackedLinkEntity
                 {
                     Id = Guid.NewGuid(), AccountId = b.AccountId, BroadcastId = b.Id, Code = code, Url = url, CreatedAt = Now
                 });
-                links[url] = $"{_url.BaseUrl}/r/{code}";
+                links[url] = $"{_url.BaseUrl}/r/{code}" + (b.PersonalLinks ? ClickToken.Placeholder : "");
             }
         }
         b.LinePayload = LineMessages.Build(messages, id => $"{_url.BaseUrl}/media/{id}", url => links.GetValueOrDefault(url, url))
             .ToJsonString(LineMessages.Json);
 
-        if (b.Audience == BroadcastAudience.All)
+        if (b.PersonalLinks)
+        {
+            // 一位一位發：全部好友＝名單上追蹤中的好友（LINE 上還沒匯入的人收不到）
+            List<string> users;
+            if (b.Audience == BroadcastAudience.All)
+            {
+                users = await _db.LineFriends.AsNoTracking().Where(f => f.AccountId == b.AccountId && f.Status == LineFriendStatus.Following)
+                    .OrderBy(f => f.Id).Select(f => f.LineUserId).ToListAsync(ct);
+            }
+            else
+            {
+                var segment = b.SegmentId is null ? null : await _db.Segments.AsNoTracking().FirstOrDefaultAsync(s => s.Id == b.SegmentId, ct);
+                if (segment is null)
+                    return "要發送的分眾已經被刪除";
+                users = await SegmentFilter.Apply(_db, b.AccountId, SegmentFilter.Deserialize(segment.Conditions), Now)
+                    .OrderBy(f => f.Id).Select(f => f.LineUserId).ToListAsync(ct);
+            }
+            if (users.Count == 0)
+                return b.Audience == BroadcastAudience.All ? "名單上沒有追蹤中的好友" : "發送時沒有符合這個分眾的好友";
+            AddBatches(b, users, PersonalBatchSize);
+        }
+        else if (b.Audience == BroadcastAudience.All)
         {
             // 發給全部好友：一次請 LINE 廣播；人數用我們名單上追蹤中的好友估計
             b.RecipientCount = await _db.LineFriends.CountAsync(f => f.AccountId == b.AccountId && f.Status == LineFriendStatus.Following, ct);
@@ -190,20 +270,25 @@ public sealed class BroadcastSendJob : IJobHandler
                 .OrderBy(f => f.Id).Select(f => f.LineUserId).ToListAsync(ct);
             if (users.Count == 0)
                 return "發送時沒有符合這個分眾的好友";
-            b.RecipientCount = users.Count;
-            var number = 0;
-            foreach (var chunk in users.Chunk(BatchSize))
-            {
-                _db.BroadcastBatches.Add(new BroadcastBatchEntity
-                {
-                    Id = Guid.NewGuid(), BroadcastId = b.Id, Number = ++number, UserIds = JsonSerializer.Serialize(chunk),
-                    RecipientCount = chunk.Length, RetryKey = Guid.NewGuid()
-                });
-            }
+            AddBatches(b, users, BatchSize);
         }
 
         await _db.SaveChangesAsync(ct);
         return null;
+    }
+
+    private void AddBatches(BroadcastEntity b, List<string> users, int size)
+    {
+        b.RecipientCount = users.Count;
+        var number = 0;
+        foreach (var chunk in users.Chunk(size))
+        {
+            _db.BroadcastBatches.Add(new BroadcastBatchEntity
+            {
+                Id = Guid.NewGuid(), BroadcastId = b.Id, Number = ++number, UserIds = JsonSerializer.Serialize(chunk),
+                RecipientCount = chunk.Length, RetryKey = Guid.NewGuid()
+            });
+        }
     }
 
     private async Task FailRemainingAsync(BroadcastEntity b, string reason, CancellationToken ct)
@@ -215,8 +300,11 @@ public sealed class BroadcastSendJob : IJobHandler
 
     private async Task FinishAsync(BroadcastEntity b, string? error, CancellationToken ct)
     {
-        b.FailedCount = await _db.BroadcastBatches.Where(x => x.BroadcastId == b.Id && x.Status == BroadcastBatchStatus.Failed)
-            .SumAsync(x => x.RecipientCount, CancellationToken.None);
+        // 每一批不是送出就是標失敗了：沒送到的＝收件人－送出（一位一位發時，個別送不到的也算進來）
+        b.FailedCount = Math.Max(0, b.RecipientCount - b.SentCount);
+        if (error is null && b.FailedCount > 0 && b.PersonalLinks)
+            error = await _db.BroadcastBatches.AsNoTracking().Where(x => x.BroadcastId == b.Id && x.Error != null)
+                .OrderByDescending(x => x.Number).Select(x => x.Error).FirstOrDefaultAsync(CancellationToken.None);
         b.Status = b.SentCount > 0 ? BroadcastStatus.Sent : BroadcastStatus.Failed;
         b.CompletedAt = Now;
         b.LastError = error is null ? null : error.Length > 500 ? error[..500] : error;

@@ -80,11 +80,13 @@ public sealed class BroadcastService : IBroadcastService
         var b = await FindAsync(accountId, broadcastId, ct);
         var links = await _db.TrackedLinks.AsNoTracking().Where(l => l.BroadcastId == broadcastId)
             .OrderByDescending(l => l.Clicks).ThenBy(l => l.CreatedAt).ToListAsync(ct);
+        var clickers = await _db.TrackedLinkClicks.AsNoTracking().Where(c => c.BroadcastId == broadcastId)
+            .GroupBy(c => c.LinkId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
         var batches = await _db.BroadcastBatches.AsNoTracking().Where(x => x.BroadcastId == broadcastId)
             .GroupBy(x => x.Status).Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync(ct);
         return new BroadcastDetail(
             (await ViewsAsync([b], ct))[0],
-            links.Select(l => new TrackedLinkView(l.Url, ShortUrl(l.Code), l.Clicks, l.LastClickedAt)).ToList(),
+            links.Select(l => new TrackedLinkView(l.Url, ShortUrl(l.Code), l.Clicks, l.LastClickedAt, clickers.GetValueOrDefault(l.Id))).ToList(),
             batches.Sum(x => x.Count),
             batches.Where(x => x.Status != BroadcastBatchStatus.Pending).Sum(x => x.Count));
     }
@@ -149,6 +151,7 @@ public sealed class BroadcastService : IBroadcastService
             SegmentName = source.SegmentId is null ? null : source.SegmentName,
             Messages = source.Messages,
             TrackClicks = source.TrackClicks,
+            ClickTagId = source.ClickTagId,
             CreatedBy = membership.UserProfileId,
             CreatedAt = Now,
             UpdatedAt = Now
@@ -179,6 +182,15 @@ public sealed class BroadcastService : IBroadcastService
         }
         entity.Messages = JsonSerializer.Serialize(messages, LineMessages.Json);
         entity.TrackClicks = input.TrackClicks;
+        entity.ClickTagId = null;
+        if (input.ClickTagId is { } tagId)
+        {
+            if (!input.TrackClicks)
+                throw new AppException("CLICK_TAG_NEEDS_TRACKING", "要知道誰點了連結，請打開「追蹤點擊」");
+            if (!await _db.FriendTags.AnyAsync(t => t.Id == tagId && t.AccountId == entity.AccountId, ct))
+                throw new AppException("TAG_NOT_FOUND", "找不到這個標籤，請重新選擇");
+            entity.ClickTagId = tagId;
+        }
         entity.UpdatedAt = Now;
     }
 
@@ -412,13 +424,20 @@ public sealed class BroadcastService : IBroadcastService
         var clicks = await _db.TrackedLinks.AsNoTracking().Where(l => ids.Contains(l.BroadcastId))
             .GroupBy(l => l.BroadcastId).Select(g => new { Id = g.Key, Clicks = g.Sum(l => l.Clicks) })
             .ToDictionaryAsync(x => x.Id, x => x.Clicks, ct);
+        var clickers = await _db.TrackedLinkClicks.AsNoTracking().Where(c => ids.Contains(c.BroadcastId))
+            .GroupBy(c => c.BroadcastId).Select(g => new { Id = g.Key, Count = g.Select(c => c.FriendId).Distinct().Count() })
+            .ToDictionaryAsync(x => x.Id, x => x.Count, ct);
+        var tagIds = items.Where(b => b.ClickTagId is not null).Select(b => b.ClickTagId!.Value).Distinct().ToList();
+        var tags = await _db.FriendTags.AsNoTracking().Where(t => tagIds.Contains(t.Id))
+            .ToDictionaryAsync(t => t.Id, t => new TagChip(t.Id, t.Name, t.Color), ct);
         var profileIds = items.Where(b => b.CreatedBy is not null).Select(b => b.CreatedBy!.Value).Distinct().ToList();
         var names = await _db.UserProfiles.AsNoTracking().Where(p => profileIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, p => p.DisplayName, ct);
         return items.Select(b => new BroadcastView(
             b.Id, b.Name, b.Status, b.Audience, b.SegmentId, b.SegmentName, Read(b.Messages), b.TrackClicks,
             b.ScheduledAt, b.StartedAt, b.CompletedAt, b.RecipientCount, b.SentCount, b.FailedCount, b.LastError,
-            clicks.GetValueOrDefault(b.Id), b.CreatedBy is { } p ? names.GetValueOrDefault(p) : null, b.CreatedAt, b.UpdatedAt)).ToList();
+            clicks.GetValueOrDefault(b.Id), b.CreatedBy is { } p ? names.GetValueOrDefault(p) : null, b.CreatedAt, b.UpdatedAt,
+            b.ClickTagId is { } t ? tags.GetValueOrDefault(t) : null, clickers.GetValueOrDefault(b.Id))).ToList();
     }
 
     public static List<MessageItem> Read(string json)

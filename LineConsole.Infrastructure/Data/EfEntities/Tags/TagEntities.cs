@@ -42,6 +42,8 @@ public static class FriendTagSources
     public const string Manual = "manual";
     public const string Csv = "csv";
     public const string Rule = "rule";
+    /// <summary>點了推播裡的連結</summary>
+    public const string Click = "click";
 }
 
 /// <summary>自動貼標規則：加好友、點選單（postback）、關鍵字 → 貼某個標籤</summary>

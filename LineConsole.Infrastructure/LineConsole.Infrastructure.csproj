@@ -18,6 +18,7 @@
     <PackageReference Include="Serilog.Formatting.Compact" />
     <PackageReference Include="AWSSDK.S3" />
     <PackageReference Include="AWSSDK.SimpleEmailV2" />
+    <PackageReference Include="Anthropic" />
   </ItemGroup>
   <ItemGroup>
     <!-- 展示模式的圖文選單圖片 -->

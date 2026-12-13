@@ -210,6 +210,27 @@ public sealed class FakeLineStore
             }
         }
 
+        // ---------- 回覆（用 Webhook 事件的回覆 token，免費、不算則數）----------
+        private readonly HashSet<string> _usedReplyTokens = new(StringComparer.Ordinal);
+        private readonly List<(string Token, string Messages)> _replies = new();
+
+        /// <summary>收下一次回覆；同一個 token 用第二次回 false（LINE 也是：一個 token 只能回一次）</summary>
+        public bool AcceptReply(string replyToken, string messages)
+        {
+            lock (_gate)
+            {
+                if (!_usedReplyTokens.Add(replyToken)) return false;
+                _replies.Add((replyToken, messages));
+                return true;
+            }
+        }
+
+        /// <summary>回覆過的訊息（Token＝Webhook 事件的 replyToken）</summary>
+        public List<(string Token, string Messages)> Replies
+        {
+            get { lock (_gate) return _replies.ToList(); }
+        }
+
         /// <summary>送出去的訊息（測試、展示確認用）</summary>
         public List<SentMessage> Sent
         {

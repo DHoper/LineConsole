@@ -93,15 +93,20 @@ public sealed record BroadcastView(
     int Clicks,
     string? CreatedBy,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    TagChip? ClickTag = null,
+    int Clickers = 0);
 
-public sealed record TrackedLinkView(string Url, string ShortUrl, int Clicks, DateTime? LastClickedAt);
+/// <param name="Clickers">點過的人數（只有個人連結才知道是誰，同一人點很多次算一位）</param>
+public sealed record TrackedLinkView(string Url, string ShortUrl, int Clicks, DateTime? LastClickedAt, int Clickers = 0);
 
 /// <param name="Batches">分成幾批送（每批最多 500 人）</param>
 /// <param name="BatchesDone">已經處理完的批數（成功或失敗）</param>
 public sealed record BroadcastDetail(BroadcastView Broadcast, List<TrackedLinkView> Links, int Batches, int BatchesDone);
 
-public sealed record SaveBroadcastInput(string? Name, BroadcastAudience Audience, Guid? SegmentId, List<MessageItem>? Messages, bool TrackClicks = true);
+/// <param name="ClickTagId">點了連結的好友自動貼上這個標籤（要打開追蹤點擊；改成一位一位發，每個人的連結不一樣）</param>
+public sealed record SaveBroadcastInput(string? Name, BroadcastAudience Audience, Guid? SegmentId, List<MessageItem>? Messages, bool TrackClicks = true,
+    Guid? ClickTagId = null);
 
 /// <param name="ScheduledAt">預約時間（UTC）；不填就是立即發送</param>
 public sealed record ScheduleBroadcastInput(DateTime? ScheduledAt);
@@ -161,5 +166,5 @@ public interface IBroadcastPublic
     Task<(byte[] Data, string ContentType)?> GetImageAsync(Guid imageId, CancellationToken ct = default);
 
     /// <summary>記一次點擊（看起來是機器人的不算），回傳要轉去的網址；找不到回 null</summary>
-    Task<string?> ClickAsync(string code, string? userAgent, CancellationToken ct = default);
+    Task<string?> ClickAsync(string code, string? token, string? userAgent, CancellationToken ct = default);
 }

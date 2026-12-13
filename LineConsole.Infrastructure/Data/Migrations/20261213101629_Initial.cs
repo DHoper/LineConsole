@@ -72,6 +72,29 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "auto_reply_rules",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    account_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    name = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false),
+                    keywords = table.Column<string>(type: "text", nullable: false),
+                    match = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    messages = table.Column<string>(type: "text", nullable: false),
+                    tag_ids = table.Column<string>(type: "text", nullable: false),
+                    enabled = table.Column<bool>(type: "boolean", nullable: false),
+                    sort_order = table.Column<int>(type: "integer", nullable: false),
+                    hit_count = table.Column<int>(type: "integer", nullable: false),
+                    last_hit_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    updated_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_auto_reply_rules", x => x.id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "background_jobs",
                 columns: table => new
                 {
@@ -349,6 +372,33 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "auto_reply_settings",
+                columns: table => new
+                {
+                    account_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    welcome_enabled = table.Column<bool>(type: "boolean", nullable: false),
+                    welcome_messages = table.Column<string>(type: "text", nullable: false),
+                    away_enabled = table.Column<bool>(type: "boolean", nullable: false),
+                    away_messages = table.Column<string>(type: "text", nullable: false),
+                    business_hours = table.Column<string>(type: "text", nullable: false),
+                    ai_enabled = table.Column<bool>(type: "boolean", nullable: false),
+                    ai_outside_hours_only = table.Column<bool>(type: "boolean", nullable: false),
+                    ai_knowledge = table.Column<string>(type: "text", nullable: false),
+                    ai_handoff_tag_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    updated_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_auto_reply_settings", x => x.account_id);
+                    table.ForeignKey(
+                        name: "FK_auto_reply_settings_friend_tags_ai_handoff_tag_id",
+                        column: x => x.ai_handoff_tag_id,
+                        principalTable: "friend_tags",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.SetNull);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "tag_rules",
                 columns: table => new
                 {
@@ -468,6 +518,9 @@ namespace LineConsole.Infrastructure.Data.Migrations
                     segment_name = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: true),
                     messages = table.Column<string>(type: "text", nullable: false),
                     track_clicks = table.Column<bool>(type: "boolean", nullable: false),
+                    click_tag_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    personal_links = table.Column<bool>(type: "boolean", nullable: false),
+                    click_secret = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
                     scheduled_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     schedule_token = table.Column<Guid>(type: "uuid", nullable: true),
                     started_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
@@ -484,6 +537,12 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_broadcasts", x => x.id);
+                    table.ForeignKey(
+                        name: "FK_broadcasts_friend_tags_click_tag_id",
+                        column: x => x.click_tag_id,
+                        principalTable: "friend_tags",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.SetNull);
                     table.ForeignKey(
                         name: "FK_broadcasts_segments_segment_id",
                         column: x => x.segment_id,
@@ -609,6 +668,40 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "auto_reply_logs",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    account_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    friend_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    kind = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    status = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    rule_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    rule_name = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: true),
+                    incoming_text = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true),
+                    reply_text = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: true),
+                    handoff = table.Column<bool>(type: "boolean", nullable: false),
+                    error = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
+                    reply_token = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                    event_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    input_tokens = table.Column<int>(type: "integer", nullable: false),
+                    output_tokens = table.Column<int>(type: "integer", nullable: false),
+                    locked_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    completed_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_auto_reply_logs", x => x.id);
+                    table.ForeignKey(
+                        name: "FK_auto_reply_logs_line_friends_friend_id",
+                        column: x => x.friend_id,
+                        principalTable: "line_friends",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.SetNull);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "friend_tag_links",
                 columns: table => new
                 {
@@ -683,6 +776,33 @@ namespace LineConsole.Infrastructure.Data.Migrations
                         onDelete: ReferentialAction.Cascade);
                 });
 
+            migrationBuilder.CreateTable(
+                name: "tracked_link_clicks",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    broadcast_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    link_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    friend_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    clicked_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_tracked_link_clicks", x => x.id);
+                    table.ForeignKey(
+                        name: "FK_tracked_link_clicks_line_friends_friend_id",
+                        column: x => x.friend_id,
+                        principalTable: "line_friends",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_tracked_link_clicks_tracked_links_link_id",
+                        column: x => x.link_id,
+                        principalTable: "tracked_links",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
             migrationBuilder.CreateIndex(
                 name: "IX_AspNetRoleClaims_RoleId",
                 table: "AspNetRoleClaims",
@@ -726,6 +846,31 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 columns: new[] { "workspace_id", "created_at" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_auto_reply_logs_account_id_created_at",
+                table: "auto_reply_logs",
+                columns: new[] { "account_id", "created_at" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_auto_reply_logs_friend_id_created_at",
+                table: "auto_reply_logs",
+                columns: new[] { "friend_id", "created_at" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_auto_reply_logs_status_created_at",
+                table: "auto_reply_logs",
+                columns: new[] { "status", "created_at" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_auto_reply_rules_account_id_sort_order",
+                table: "auto_reply_rules",
+                columns: new[] { "account_id", "sort_order" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_auto_reply_settings_ai_handoff_tag_id",
+                table: "auto_reply_settings",
+                column: "ai_handoff_tag_id");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_background_jobs_account_id_type_created_at",
                 table: "background_jobs",
                 columns: new[] { "account_id", "type", "created_at" });
@@ -750,6 +895,11 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 name: "IX_broadcasts_account_id_status",
                 table: "broadcasts",
                 columns: new[] { "account_id", "status" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_broadcasts_click_tag_id",
+                table: "broadcasts",
+                column: "click_tag_id");
 
             migrationBuilder.CreateIndex(
                 name: "IX_broadcasts_segment_id",
@@ -877,6 +1027,22 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 column: "tag_id");
 
             migrationBuilder.CreateIndex(
+                name: "IX_tracked_link_clicks_broadcast_id_friend_id",
+                table: "tracked_link_clicks",
+                columns: new[] { "broadcast_id", "friend_id" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_tracked_link_clicks_friend_id",
+                table: "tracked_link_clicks",
+                column: "friend_id");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_tracked_link_clicks_link_id_friend_id",
+                table: "tracked_link_clicks",
+                columns: new[] { "link_id", "friend_id" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_tracked_links_broadcast_id",
                 table: "tracked_links",
                 column: "broadcast_id");
@@ -932,6 +1098,15 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 name: "audit_logs");
 
             migrationBuilder.DropTable(
+                name: "auto_reply_logs");
+
+            migrationBuilder.DropTable(
+                name: "auto_reply_rules");
+
+            migrationBuilder.DropTable(
+                name: "auto_reply_settings");
+
+            migrationBuilder.DropTable(
                 name: "background_jobs");
 
             migrationBuilder.DropTable(
@@ -968,7 +1143,7 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 name: "tag_rules");
 
             migrationBuilder.DropTable(
-                name: "tracked_links");
+                name: "tracked_link_clicks");
 
             migrationBuilder.DropTable(
                 name: "workspace_invitations");
@@ -986,10 +1161,7 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 name: "line_friends");
 
             migrationBuilder.DropTable(
-                name: "friend_tags");
-
-            migrationBuilder.DropTable(
-                name: "broadcasts");
+                name: "tracked_links");
 
             migrationBuilder.DropTable(
                 name: "user_profiles");
@@ -999,6 +1171,12 @@ namespace LineConsole.Infrastructure.Data.Migrations
 
             migrationBuilder.DropTable(
                 name: "line_rich_menus");
+
+            migrationBuilder.DropTable(
+                name: "broadcasts");
+
+            migrationBuilder.DropTable(
+                name: "friend_tags");
 
             migrationBuilder.DropTable(
                 name: "segments");

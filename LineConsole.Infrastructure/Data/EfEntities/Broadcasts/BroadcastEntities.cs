@@ -35,6 +35,16 @@ public class BroadcastEntity
 
     [Column("track_clicks")] public bool TrackClicks { get; set; } = true;
 
+    /// <summary>點了連結的好友自動貼上這個標籤（標籤被刪掉時變成空的）。有設定時每位好友拿到自己的連結，才知道是誰點的</summary>
+    [Column("click_tag_id")] public Guid? ClickTagId { get; set; }
+
+    /// <summary>發送時決定：是不是一位一位發、每個人的連結不一樣（有設定點擊標籤、訊息裡也有網址）</summary>
+    [Column("personal_links")] public bool PersonalLinks { get; set; }
+
+    /// <summary>個人連結的簽章金鑰（每則推播一把，發送時產生）：連結被改掉就認不出是誰，不會貼錯人</summary>
+    [MaxLength(64), Column("click_secret")]
+    public string? ClickSecret { get; set; }
+
     [Column("scheduled_at")] public DateTime? ScheduledAt { get; set; }
 
     /// <summary>每次預約換一個：取消、改時間後，舊的背景工作醒來發現對不上就不發</summary>
@@ -59,11 +69,12 @@ public class BroadcastEntity
     [Column("updated_at")] public DateTime UpdatedAt { get; set; }
 
     [ForeignKey(nameof(SegmentId))] public SegmentEntity? Segment { get; set; }
+    [ForeignKey(nameof(ClickTagId))] public FriendTagEntity? ClickTag { get; set; }
 }
 
 /// <summary>
 /// 推播分批：每批最多 500 人（LINE multicast 的上限），各有一把重試金鑰（X-Line-Retry-Key）。
-/// 同一批重送時 LINE 認得金鑰，不會讓好友收到兩次。
+/// 同一批重送時 LINE 認得金鑰，不會讓好友收到兩次。個人連結一位一位發，每批 100 人，每個人的金鑰從批次金鑰算出來。
 /// </summary>
 [Table("broadcast_batches")]
 public class BroadcastBatchEntity
@@ -118,6 +129,19 @@ public class TrackedLinkEntity
     [Column("created_at")] public DateTime CreatedAt { get; set; }
 
     [ForeignKey(nameof(BroadcastId))] public BroadcastEntity? Broadcast { get; set; }
+}
+
+/// <summary>誰點了哪個連結（只有個人連結才知道是誰）：同一人點同一個連結只記第一次</summary>
+[Table("tracked_link_clicks")]
+public class TrackedLinkClickEntity
+{
+    [Key, Column("id")] public Guid Id { get; set; }
+    [Column("broadcast_id")] public Guid BroadcastId { get; set; }
+    [Column("link_id")] public Guid LinkId { get; set; }
+    [Column("friend_id")] public Guid FriendId { get; set; }
+    [Column("clicked_at")] public DateTime ClickedAt { get; set; }
+
+    [ForeignKey(nameof(LinkId))] public TrackedLinkEntity? Link { get; set; }
 }
 
 /// <summary>

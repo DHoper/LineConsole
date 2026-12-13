@@ -39,6 +39,7 @@ export const mainMenu: MenuItem[] = [
     { label: '標籤', path: '/tags', icon: Tags },
     { label: '分眾', path: '/segments', icon: UsersRound },
     { label: '推播訊息', path: '/broadcasts', icon: Send },
+    { label: '自動回覆', path: '/auto-reply', icon: Bot },
     { label: '官方帳號', path: '/accounts', icon: Building2 },
 ];
 
@@ -52,7 +53,6 @@ export const settingsMenu: MenuItem[] = [
 export const plannedMenu: MenuItem[] = [
     { label: '對話管理', icon: MessageCircle, planned: true, note: '一對一聊天紀錄' },
     { label: '發布文章', icon: FileText, planned: true, note: 'LINE VOOM 貼文' },
-    { label: '聊天機器人', icon: Bot, planned: true, note: '關鍵字回覆、常見問題' },
     { label: '訊息工具', icon: Mail, planned: true, note: '訊息範本、常用回覆' },
     { label: '進階功能', icon: Puzzle, planned: true, note: '集點卡、優惠券、抽獎、即時投票' },
 ];

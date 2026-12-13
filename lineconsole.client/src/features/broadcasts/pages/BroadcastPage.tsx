@@ -12,9 +12,10 @@ import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useCurrentAccount } from '@/features/accounts/stores/currentAccount';
 import { formatDateTime, formatNumber } from '@/features/friends/utils/format';
-import { useSegments } from '@/features/tags/api/tagsAPI';
+import { useSegments, useTags } from '@/features/tags/api/tagsAPI';
 import ConfirmDialog from '@/features/tags/components/ConfirmDialog';
 import NoAccount from '@/features/tags/components/NoAccount';
+import { TagChip } from '@/features/tags/components/TagChip';
 
 import {
     type Broadcast,
@@ -77,7 +78,10 @@ const toInput = (b: Broadcast): SaveBroadcastInput => ({
     segmentId: b.segmentId,
     messages: b.messages,
     trackClicks: b.trackClicks,
+    clickTagId: b.clickTag?.id ?? null,
 });
+
+const NO_TAG = 'none';
 
 const ADD_BUTTONS: { type: MessageKind; label: string; icon: typeof Type }[] = [
     { type: 'text', label: '文字', icon: Type },
@@ -91,6 +95,7 @@ function BroadcastEditor({ accountId, accountName, broadcast }: { accountId: str
     const [saved, setSaved] = useState(() => JSON.stringify(toInput(broadcast)));
     const [dialog, setDialog] = useState<'send' | 'test' | 'delete' | null>(null);
     const { data: segments = [] } = useSegments(accountId);
+    const { data: tags = [] } = useTags(accountId);
     const { data: estimate } = useAudienceEstimate(accountId, form.audience, form.segmentId);
     const { data: quota } = useMessageQuota(accountId);
     const actions = useBroadcastActions(accountId);
@@ -225,8 +230,38 @@ function BroadcastEditor({ accountId, accountName, broadcast }: { accountId: str
                                     <Label htmlFor="track-clicks">追蹤點擊</Label>
                                     <p className="text-xs text-muted-foreground mt-0.5">把訊息裡的網址換成短網址，算出有多少人點。好友點了一樣會打開原本的網址。</p>
                                 </div>
-                                <Switch id="track-clicks" checked={form.trackClicks} onCheckedChange={(v) => set({ trackClicks: v })} />
+                                <Switch
+                                    id="track-clicks"
+                                    checked={form.trackClicks}
+                                    onCheckedChange={(v) => set({ trackClicks: v, clickTagId: v ? form.clickTagId : null })}
+                                />
                             </div>
+
+                            {form.trackClicks && (
+                                <div className="space-y-1.5 rounded-md border p-3">
+                                    <Label htmlFor="click-tag">點了連結的人，自動貼上標籤（可以不選）</Label>
+                                    <Select value={form.clickTagId ?? NO_TAG} onValueChange={(v) => set({ clickTagId: v === NO_TAG ? null : v })}>
+                                        <SelectTrigger id="click-tag" className="w-full sm:w-72">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value={NO_TAG}>不貼標籤（只算點擊次數）</SelectItem>
+                                            {tags.map((t) => (
+                                                <SelectItem key={t.id} value={t.id}>
+                                                    {t.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    <p className="text-xs text-muted-foreground">
+                                        {form.clickTagId
+                                            ? `每位好友會拿到自己的連結，才知道是誰點的（費用一樣，一人算 1 則）。${
+                                                form.audience === 'All' ? '發給全部好友時，只會發給名單上追蹤中的好友。' : ''
+                                            }之後可以用這個標籤做分眾，再發一次給有興趣的人。`
+                                            : '例如選「對優惠有興趣」，之後就能只推給點過的人。'}
+                                    </p>
+                                </div>
+                            )}
                         </CardContent>
                     </Card>
 
@@ -382,7 +417,13 @@ function BroadcastResult({ accountId, accountName, detail }: { accountId: string
                             <Stat
                                 label="點擊"
                                 value={b.trackClicks ? formatNumber(b.clicks) : '—'}
-                                note={b.trackClicks ? `點擊率 ${clickRate(b.clicks, b.sentCount)}` : '這則沒有追蹤點擊'}
+                                note={
+                                    !b.trackClicks
+                                        ? '這則沒有追蹤點擊'
+                                        : b.clickers > 0
+                                            ? `${formatNumber(b.clickers)} 位點過（${clickRate(b.clickers, b.sentCount)}）`
+                                            : `點擊率 ${clickRate(b.clicks, b.sentCount)}`
+                                }
                             />
                         </div>
                     )}
@@ -395,6 +436,19 @@ function BroadcastResult({ accountId, accountName, detail }: { accountId: string
                             <dl className="grid grid-cols-[6rem_1fr] gap-y-2 text-sm">
                                 <dt className="text-muted-foreground">對象</dt>
                                 <dd>{audienceText(b)}</dd>
+                                {b.clickTag && (
+                                    <>
+                                        <dt className="text-muted-foreground">點了就貼</dt>
+                                        <dd className="flex flex-wrap items-center gap-2">
+                                            <TagChip tag={b.clickTag} />
+                                            {b.clickers > 0 && (
+                                                <Link to={`/friends?tag=${b.clickTag.id}`} className="text-xs underline underline-offset-2 text-muted-foreground">
+                                                    看有這個標籤的好友
+                                                </Link>
+                                            )}
+                                        </dd>
+                                    </>
+                                )}
                                 <dt className="text-muted-foreground">建立</dt>
                                 <dd>
                                     {formatDateTime(b.createdAt)}
@@ -416,7 +470,10 @@ function BroadcastResult({ accountId, accountName, detail }: { accountId: string
                         <Card>
                             <CardHeader className="pb-3">
                                 <CardTitle className="text-base">連結點擊</CardTitle>
-                                <CardDescription>好友每點一次算一次（同一個人點兩次算兩次）；LINE 產生網址預覽時的讀取不算。</CardDescription>
+                                <CardDescription>
+                                    好友每點一次算一次（同一個人點兩次算兩次）；LINE 產生網址預覽時的讀取不算。
+                                    {b.clickTag && '「人數」是點過的人（同一個人只算一位；好友把訊息轉傳給別人，別人點了也算在原本那位身上）。'}
+                                </CardDescription>
                             </CardHeader>
                             <CardContent>
                                 {detail.links.length === 0 ? (
@@ -427,6 +484,7 @@ function BroadcastResult({ accountId, accountName, detail }: { accountId: string
                                             <TableRow>
                                                 <TableHead>網址</TableHead>
                                                 <TableHead className="text-right">點擊</TableHead>
+                                                {b.clickTag && <TableHead className="text-right">人數</TableHead>}
                                                 <TableHead>最後一次</TableHead>
                                             </TableRow>
                                         </TableHeader>
@@ -440,6 +498,7 @@ function BroadcastResult({ accountId, accountName, detail }: { accountId: string
                                                         <span className="text-xs text-muted-foreground">{l.shortUrl}</span>
                                                     </TableCell>
                                                     <TableCell className="text-right tabular-nums">{formatNumber(l.clicks)}</TableCell>
+                                                    {b.clickTag && <TableCell className="text-right tabular-nums">{formatNumber(l.clickers)}</TableCell>}
                                                     <TableCell className="text-sm text-muted-foreground whitespace-nowrap">{formatDateTime(l.lastClickedAt)}</TableCell>
                                                 </TableRow>
                                             ))}
