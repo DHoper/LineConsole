@@ -27,7 +27,7 @@ const DemoEmailsPage = lazy(() => import('@/features/system/pages/DemoEmailsPage
 
 /**
  * 應用程式所有路由（React Router）。
- * 只有已完成的功能有路由；規劃中的功能只出現在左側選單，不做空頁面。
+ * 只有已完成的功能有路由；還沒做的功能不放選單、也不做空頁面。
  */
 export const routes: RouteObject[] = [
     // 公開路由：登入、註冊、信裡的連結（驗證 Email、重設密碼、邀請）
