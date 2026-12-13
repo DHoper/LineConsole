@@ -8,6 +8,7 @@ namespace LineConsole.Server.Security;
 /// 限流：擋暴力猜密碼、灌爆 API。數字都可以用設定改（LineConsole:RateLimit:...）。
 /// - auth：登入、註冊，每個 IP 每分鐘 AuthPerMinute 次（預設 20）。
 /// - 其他 API：每個 IP 每分鐘 ApiPerMinute 次（預設 600）。
+/// - 推播的追蹤連結（/r/...）：每個 IP 每分鐘 LinkPerMinute 次（預設 120），避免有人狂點灌點擊數、拖慢資料庫。
 /// - LINE Webhook 不用 IP 分：所有官方帳號的 Webhook 都從 LINE 的同一批 IP 送來，改成每個官方帳號每分鐘 WebhookPerMinute 次（預設 3000）。
 /// 超過回 429，附 Retry-After。
 /// </summary>
@@ -21,6 +22,7 @@ public static class RateLimiting
         var authPerMinute = section.GetValue("AuthPerMinute", 20);
         var apiPerMinute = section.GetValue("ApiPerMinute", 600);
         var webhookPerMinute = section.GetValue("WebhookPerMinute", 3000);
+        var linkPerMinute = section.GetValue("LinkPerMinute", 120);
 
         services.AddRateLimiter(options =>
         {
@@ -40,6 +42,8 @@ public static class RateLimiting
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
             {
                 var path = http.Request.Path;
+                if (path.StartsWithSegments("/r"))
+                    return RateLimitPartition.GetFixedWindowLimiter($"link:{ClientIp(http)}", _ => PerMinute(linkPerMinute));
                 if (!path.StartsWithSegments("/api"))
                     return RateLimitPartition.GetNoLimiter("static");
 

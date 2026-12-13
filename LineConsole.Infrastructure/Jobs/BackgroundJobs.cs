@@ -164,6 +164,7 @@ public sealed class JobRunner : IJobRunner
             JobId = job.Id,
             Payload = job.Payload,
             Attempt = job.Attempts,
+            MaxAttempts = job.MaxAttempts,
             WorkspaceId = job.WorkspaceId,
             AccountId = job.AccountId,
             ReportAsync = async progress =>

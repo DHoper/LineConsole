@@ -5,6 +5,7 @@ using LineConsole.Infrastructure.Data;
 using LineConsole.Infrastructure.Data.EfEntities;
 using LineConsole.Infrastructure.Data.Repositories;
 using LineConsole.Infrastructure.Demo.FakeLine;
+using LineConsole.Infrastructure.Media;
 using LineConsole.Infrastructure.Security;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.Sqlite;
@@ -36,7 +37,7 @@ public sealed class RichMenuScheduleRunnerTests : IDisposable
         _connection.Open();
         _db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlite(_connection).Options);
         _db.Database.EnsureCreated();
-        _accounts = new LineOfficialAccountRepository(_db, new CredentialProtector(new EphemeralDataProtectionProvider(), NullLogger<CredentialProtector>.Instance));
+        _accounts = new LineOfficialAccountRepository(_db, new CredentialProtector(new EphemeralDataProtectionProvider(), NullLogger<CredentialProtector>.Instance), new DatabaseMediaStore(_db, TimeProvider.System));
         _menus = new RichMenuRepository(_db);
         _schedules = new RichMenuScheduleRepository(_db);
         _runner = new RichMenuScheduleRunner(_schedules, _menus, _accounts, _line);

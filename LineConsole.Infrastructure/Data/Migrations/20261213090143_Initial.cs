@@ -167,6 +167,35 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "media_blobs",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    content_type = table.Column<string>(type: "character varying(30)", maxLength: 30, nullable: false),
+                    data = table.Column<byte[]>(type: "bytea", nullable: false),
+                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_media_blobs", x => x.id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "message_images",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    account_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    content_type = table.Column<string>(type: "character varying(30)", maxLength: 30, nullable: false),
+                    size = table.Column<int>(type: "integer", nullable: false),
+                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_message_images", x => x.id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "segments",
                 columns: table => new
                 {
@@ -427,6 +456,43 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "broadcasts",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    account_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    status = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    audience = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    segment_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    segment_name = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: true),
+                    messages = table.Column<string>(type: "text", nullable: false),
+                    track_clicks = table.Column<bool>(type: "boolean", nullable: false),
+                    scheduled_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    schedule_token = table.Column<Guid>(type: "uuid", nullable: true),
+                    started_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    completed_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    recipient_count = table.Column<int>(type: "integer", nullable: false),
+                    sent_count = table.Column<int>(type: "integer", nullable: false),
+                    failed_count = table.Column<int>(type: "integer", nullable: false),
+                    last_error = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
+                    line_payload = table.Column<string>(type: "text", nullable: true),
+                    created_by = table.Column<Guid>(type: "uuid", nullable: true),
+                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    updated_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_broadcasts", x => x.id);
+                    table.ForeignKey(
+                        name: "FK_broadcasts_segments_segment_id",
+                        column: x => x.segment_id,
+                        principalTable: "segments",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.SetNull);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "segment_menu_rules",
                 columns: table => new
                 {
@@ -568,6 +634,55 @@ namespace LineConsole.Infrastructure.Data.Migrations
                         onDelete: ReferentialAction.Cascade);
                 });
 
+            migrationBuilder.CreateTable(
+                name: "broadcast_batches",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    broadcast_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    number = table.Column<int>(type: "integer", nullable: false),
+                    user_ids = table.Column<string>(type: "text", nullable: false),
+                    recipient_count = table.Column<int>(type: "integer", nullable: false),
+                    retry_key = table.Column<Guid>(type: "uuid", nullable: false),
+                    status = table.Column<string>(type: "character varying(10)", maxLength: 10, nullable: false),
+                    error = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
+                    sent_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_broadcast_batches", x => x.id);
+                    table.ForeignKey(
+                        name: "FK_broadcast_batches_broadcasts_broadcast_id",
+                        column: x => x.broadcast_id,
+                        principalTable: "broadcasts",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "tracked_links",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    account_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    broadcast_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    code = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    url = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: false),
+                    clicks = table.Column<int>(type: "integer", nullable: false),
+                    last_clicked_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_tracked_links", x => x.id);
+                    table.ForeignKey(
+                        name: "FK_tracked_links_broadcasts_broadcast_id",
+                        column: x => x.broadcast_id,
+                        principalTable: "broadcasts",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
             migrationBuilder.CreateIndex(
                 name: "IX_AspNetRoleClaims_RoleId",
                 table: "AspNetRoleClaims",
@@ -619,6 +734,27 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 name: "IX_background_jobs_status_run_after",
                 table: "background_jobs",
                 columns: new[] { "status", "run_after" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_broadcast_batches_broadcast_id_number",
+                table: "broadcast_batches",
+                columns: new[] { "broadcast_id", "number" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_broadcasts_account_id_created_at",
+                table: "broadcasts",
+                columns: new[] { "account_id", "created_at" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_broadcasts_account_id_status",
+                table: "broadcasts",
+                columns: new[] { "account_id", "status" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_broadcasts_segment_id",
+                table: "broadcasts",
+                column: "segment_id");
 
             migrationBuilder.CreateIndex(
                 name: "IX_friend_tag_links_tag_id",
@@ -705,6 +841,11 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 columns: new[] { "status", "occurred_at" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_message_images_account_id",
+                table: "message_images",
+                column: "account_id");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_segment_menu_rules_account_id_segment_id",
                 table: "segment_menu_rules",
                 columns: new[] { "account_id", "segment_id" },
@@ -734,6 +875,17 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 name: "IX_tag_rules_tag_id",
                 table: "tag_rules",
                 column: "tag_id");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_tracked_links_broadcast_id",
+                table: "tracked_links",
+                column: "broadcast_id");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_tracked_links_code",
+                table: "tracked_links",
+                column: "code",
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_workspace_invitations_token_hash",
@@ -783,6 +935,9 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 name: "background_jobs");
 
             migrationBuilder.DropTable(
+                name: "broadcast_batches");
+
+            migrationBuilder.DropTable(
                 name: "DataProtectionKeys");
 
             migrationBuilder.DropTable(
@@ -801,10 +956,19 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 name: "line_webhook_events");
 
             migrationBuilder.DropTable(
+                name: "media_blobs");
+
+            migrationBuilder.DropTable(
+                name: "message_images");
+
+            migrationBuilder.DropTable(
                 name: "segment_menu_rules");
 
             migrationBuilder.DropTable(
                 name: "tag_rules");
+
+            migrationBuilder.DropTable(
+                name: "tracked_links");
 
             migrationBuilder.DropTable(
                 name: "workspace_invitations");
@@ -822,10 +986,10 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 name: "line_friends");
 
             migrationBuilder.DropTable(
-                name: "segments");
+                name: "friend_tags");
 
             migrationBuilder.DropTable(
-                name: "friend_tags");
+                name: "broadcasts");
 
             migrationBuilder.DropTable(
                 name: "user_profiles");
@@ -835,6 +999,9 @@ namespace LineConsole.Infrastructure.Data.Migrations
 
             migrationBuilder.DropTable(
                 name: "line_rich_menus");
+
+            migrationBuilder.DropTable(
+                name: "segments");
         }
     }
 }

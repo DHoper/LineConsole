@@ -48,6 +48,21 @@ public static class DemoData
     public const string MemberSegment = "VIP 與常客";
     public const string MemberMenu = "會員專區選單";
 
+    /// <summary>展示推播：幾天前發出、點擊率多少（點擊數＝收件人數 × 比例），沒有天數的是預約或草稿</summary>
+    public sealed record DemoBroadcast(string Name, string? Segment, string Text, string? Url, int? SentDaysAgo, double ClickRate = 0,
+        int? ScheduleDaysAhead = null, bool WithCard = false);
+
+    public static readonly DemoBroadcast[] Broadcasts =
+    [
+        new("三週年慶開跑", null, "LineConsole 咖啡館三週年 🎉\n全品項 85 折，滿 300 再送手作餅乾一片！\n活動詳情：https://example.com/anniversary",
+            "https://example.com/anniversary", SentDaysAgo: 10, ClickRate: 0.22),
+        new("會員限定：拿鐵第二杯半價", MemberSegment, "謝謝你常常來坐坐 ☕\n這週末會員限定，拿鐵第二杯半價。出示這則訊息就可以使用。",
+            "https://example.com/member", SentDaysAgo: 3, ClickRate: 0.41, WithCard: true),
+        new("聖誕節預購開跑", "對優惠有興趣、還不是常客", "聖誕蛋糕開放預購 🎄\n12/20 前預訂享早鳥 9 折：https://example.com/xmas",
+            "https://example.com/xmas", SentDaysAgo: null, ScheduleDaysAhead: 1),
+        new("新品試喝（草稿）", null, "冬季新品「黑糖肉桂拿鐵」上市，來店試喝免費！", null, SentDaysAgo: null),
+    ];
+
     public const string WorkspaceName = "LineConsole 示範店家";
 
     /// <summary>展示用的待接受邀請（團隊頁面有東西看）</summary>

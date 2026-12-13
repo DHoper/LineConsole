@@ -213,6 +213,48 @@ public sealed partial class FakeLineClient : ILineClient
             return new LineHttpResponse(202, "{}");
         }
 
+        // 推播：multicast 每次 1–500 人、broadcast 給全部好友、push 給一個人。
+        // 帶同一把重試金鑰（X-Line-Retry-Key）重送回 409；本月則數不夠回 429（整次不送）
+        if (method == HttpMethod.Post && path is "/v2/bot/message/multicast" or "/v2/bot/message/broadcast" or "/v2/bot/message/push")
+        {
+            if (channel.TakeFailure() is { } failure)
+                throw new LineApiException("LINE API 回傳錯誤", failure, JsonSerializer.Serialize(new { message = failure == HttpStatusCode.TooManyRequests ? "Too many requests" : "Internal server error" }));
+            var json = ToJsonObject(body);
+            var messages = json["messages"] as JsonArray;
+            ValidateMessages(messages);
+            var kind = path[(path.LastIndexOf('/') + 1)..];
+            List<string> to = kind switch
+            {
+                "broadcast" => [],
+                "push" => [(string?)json["to"] ?? ""],
+                _ => json["to"]?.AsArray().Select(x => (string?)x ?? "").ToList() ?? []
+            };
+            if (kind == "multicast" && to.Count is 0 or > 500)
+                throw BadRequest("The value for the 'to' property must be 1 to 500 items");
+            var count = kind == "broadcast" ? channel.FriendCount : to.Count;
+            var retryKey = headers?.FirstOrDefault(h => h.Key.Equals("X-Line-Retry-Key", StringComparison.OrdinalIgnoreCase)).Value;
+            switch (channel.Accept(retryKey, kind, to, count, messages!.ToJsonString()))
+            {
+                case FakeLineStore.SendOutcome.Duplicate:
+                    return new LineHttpResponse(409, JsonSerializer.Serialize(new { message = "The retry key is already accepted", sentMessages = Array.Empty<object>() }));
+                case FakeLineStore.SendOutcome.LimitReached:
+                    throw new LineApiException("LINE API 回傳錯誤", HttpStatusCode.TooManyRequests, JsonSerializer.Serialize(new { message = "You have reached your monthly limit." }));
+            }
+            return Ok(new JsonObject
+            {
+                ["sentMessages"] = new JsonArray(messages.Select(_ => (JsonNode)new JsonObject { ["id"] = Random.Shared.NextInt64(1, long.MaxValue).ToString() }).ToArray())
+            });
+        }
+        if (method == HttpMethod.Post && path.StartsWith("/v2/bot/message/validate/", StringComparison.Ordinal))
+        {
+            ValidateMessages(ToJsonObject(body)["messages"] as JsonArray);
+            return Ok(new JsonObject());
+        }
+        if (method == HttpMethod.Get && path == "/v2/bot/message/quota")
+            return Ok(channel.QuotaLimit is { } limit ? new JsonObject { ["type"] = "limited", ["value"] = limit } : new JsonObject { ["type"] = "none" });
+        if (method == HttpMethod.Get && path == "/v2/bot/message/quota/consumption")
+            return Ok(new JsonObject { ["totalUsage"] = channel.QuotaUsed });
+
         if (method == HttpMethod.Get)
         {
             var node = await GetJsonAsync<JsonNode>(endpoint, accessToken, useDataDomain, ct);
@@ -267,6 +309,61 @@ public sealed partial class FakeLineClient : ILineClient
         }
     }
 
+    /// <summary>LINE 對訊息物件的主要檢查：1–5 則、文字長度、圖片網址、按鈕樣板的欄位</summary>
+    private static void ValidateMessages(JsonArray? messages)
+    {
+        if (messages is null || messages.Count is 0 or > 5)
+            throw BadRequest("The request body has 1 error(s)", "messages", "Size must be between 1 and 5");
+        for (var i = 0; i < messages.Count; i++)
+        {
+            var m = messages[i];
+            var where = $"messages[{i}]";
+            switch ((string?)m?["type"])
+            {
+                case "text":
+                    if (((string?)m!["text"] ?? "").Length is 0 or > 5000)
+                        throw BadRequest("The request body has 1 error(s)", where + ".text", "Length must be between 1 and 5000");
+                    break;
+                case "image":
+                    if (!IsUrl((string?)m!["originalContentUrl"]) || !IsUrl((string?)m["previewImageUrl"]))
+                        throw BadRequest("The request body has 1 error(s)", where + ".originalContentUrl", "Must be a valid HTTPS URL");
+                    break;
+                case "template":
+                {
+                    var alt = (string?)m!["altText"] ?? "";
+                    if (alt.Length is 0 or > 400)
+                        throw BadRequest("The request body has 1 error(s)", where + ".altText", "Length must be between 1 and 400");
+                    var t = m["template"];
+                    if ((string?)t?["type"] != "buttons")
+                        throw BadRequest("The request body has 1 error(s)", where + ".template.type", "Invalid template type");
+                    var hasHeader = t["title"] is not null || t["thumbnailImageUrl"] is not null;
+                    var text = (string?)t["text"] ?? "";
+                    if (text.Length == 0 || text.Length > (hasHeader ? 60 : 160))
+                        throw BadRequest("The request body has 1 error(s)", where + ".template.text", "Length must be between 1 and " + (hasHeader ? 60 : 160));
+                    if (((string?)t["title"])?.Length > 40)
+                        throw BadRequest("The request body has 1 error(s)", where + ".template.title", "Length must be between 1 and 40");
+                    if (t["thumbnailImageUrl"] is not null && !IsUrl((string?)t["thumbnailImageUrl"]))
+                        throw BadRequest("The request body has 1 error(s)", where + ".template.thumbnailImageUrl", "Must be a valid HTTPS URL");
+                    var actions = t["actions"]?.AsArray() ?? [];
+                    if (actions.Count is 0 or > 4)
+                        throw BadRequest("The request body has 1 error(s)", where + ".template.actions", "Size must be between 1 and 4");
+                    foreach (var a in actions)
+                    {
+                        if (((string?)a?["label"] ?? "").Length is 0 or > 20)
+                            throw BadRequest("The request body has 1 error(s)", where + ".template.actions.label", "Length must be between 1 and 20");
+                        ValidateAction(a);
+                    }
+                    break;
+                }
+                default:
+                    throw BadRequest("The request body has 1 error(s)", where + ".type", "Invalid message type");
+            }
+        }
+
+        // 展示模式的網址是 http://localhost，所以 http 也接受（正式的 LINE 只收 https）
+        static bool IsUrl(string? url) => url is not null && (url.StartsWith("https://", StringComparison.Ordinal) || url.StartsWith("http://", StringComparison.Ordinal));
+    }
+
     /// <summary>LINE 的動作類型和必填欄位（例如沒有 "none" 這種類型；message 一定要有 text）</summary>
     private static void ValidateAction(JsonNode? action)
     {
@@ -302,6 +399,10 @@ public sealed partial class FakeLineClient : ILineClient
 
     private static LineApiException BadRequest(string message) =>
         new("LINE API 回傳錯誤", HttpStatusCode.BadRequest, JsonSerializer.Serialize(new { message }));
+
+    /// <summary>LINE 的格式錯誤：message 加上 details（哪個欄位、為什麼）</summary>
+    private static LineApiException BadRequest(string message, string property, string detail) =>
+        new("LINE API 回傳錯誤", HttpStatusCode.BadRequest, JsonSerializer.Serialize(new { message, details = new[] { new { message = detail, property } } }));
 
     private static readonly string[] FamilyNames = ["陳", "林", "黃", "張", "李", "王", "吳", "劉", "蔡", "楊", "許", "鄭", "謝", "郭", "洪", "曾"];
     private static readonly string[] GivenNames = ["小美", "志明", "春嬌", "怡君", "家豪", "雅婷", "冠宇", "佳穎", "俊傑", "詩涵", "宗翰", "欣怡", "承恩", "品妤", "柏翰", "郁婷", "建宏", "思妤", "子軒", "宜蓁"];

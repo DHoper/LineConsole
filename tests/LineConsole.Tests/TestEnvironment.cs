@@ -24,7 +24,8 @@ public static class TestEnvironment
     public static IWebHostBuilder UseTestEnvironment(this IWebHostBuilder builder)
     {
         builder.UseSetting("LineConsole:RateLimit:AuthPerMinute", "100000")
-            .UseSetting("LineConsole:RateLimit:ApiPerMinute", "100000");
+            .UseSetting("LineConsole:RateLimit:ApiPerMinute", "100000")
+            .UseSetting("LineConsole:RateLimit:LinkPerMinute", "100000");
 
         var baseConnectionString = Environment.GetEnvironmentVariable(EnvironmentVariable);
         if (string.IsNullOrWhiteSpace(baseConnectionString))

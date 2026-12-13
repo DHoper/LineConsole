@@ -16,6 +16,7 @@
     <PackageReference Include="Serilog.Sinks.Console" />
     <PackageReference Include="Serilog.Sinks.File" />
     <PackageReference Include="Serilog.Formatting.Compact" />
+    <PackageReference Include="AWSSDK.S3" />
     <PackageReference Include="AWSSDK.SimpleEmailV2" />
   </ItemGroup>
   <ItemGroup>

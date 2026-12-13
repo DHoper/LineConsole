@@ -64,5 +64,7 @@ New repository variable：名稱 `DEPLOY_ENABLED`，值 `true`。
 | 網站 502/503 | 程式掛了或還在啟動：同上；主機上 `docker compose ps`（RUNBOOK 有登入方式） |
 | 網站 403「請透過正式網址連線」 | CloudFront 的驗證標頭和 SSM 的 `OriginSecret` 對不上 |
 | `/readyz` 不是 Healthy | 資料庫連不上：主機上 `docker compose ps` 看 postgres 是否 healthy；CloudWatch `/protogonos/host` 的 postgres 日誌 |
+| 推播的圖片 LINE 抓不到、編輯器裡圖片破圖 | 圖片在 S3 bucket `dhoper-lineconsole-media` 的 `media/{id}`，經 CloudFront `/media/*` 給。SSM 一定要有 `LineConsole/Media/Bucket`（沒有的話程式會直接啟動失敗，日誌寫得很清楚）；再看 CloudWatch `/protogonos/lineconsole` 有沒有 S3 權限錯誤（主機的權限在 protogonos-infra 的 `app_host_lineconsole`） |
+| 推播一直停在「發送中」 | 結果頁會寫原因；LINE 暫時失敗會自動重試約 1 小時。CloudWatch 搜 `broadcast.send` |
 | 資料不見、要還原 | protogonos-infra 的 `docs/RUNBOOK.md`「資料庫還原」：從 S3 每天的備份還原 |
 | 要退回上一版 | GitHub revert 那個 commit 推上 main；急的話在 ECR 把 `:main` 標籤指回上一個版本號 |

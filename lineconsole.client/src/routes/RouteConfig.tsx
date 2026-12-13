@@ -10,6 +10,8 @@ const DashboardPage = lazy(() => import('@/features/dashboard/pages/DashboardPag
 const FriendsPage = lazy(() => import('@/features/friends/pages/FriendsPage'));
 const TagsPage = lazy(() => import('@/features/tags/pages/TagsPage'));
 const SegmentsPage = lazy(() => import('@/features/tags/pages/SegmentsPage'));
+const BroadcastsPage = lazy(() => import('@/features/broadcasts/pages/BroadcastsPage'));
+const BroadcastPage = lazy(() => import('@/features/broadcasts/pages/BroadcastPage'));
 const RichMenuList = lazy(() => import('@/features/richMenu/pages/RichMenuListPage'));
 const LoginPage = lazy(() => import('@/features/auth/pages/LoginPage'));
 const RegisterPage = lazy(() => import('@/features/auth/pages/RegisterPage'));
@@ -50,6 +52,8 @@ export const routes: RouteObject[] = [
                     { path: 'friends', element: <FriendsPage /> },
                     { path: 'tags', element: <TagsPage /> },
                     { path: 'segments', element: <SegmentsPage /> },
+                    { path: 'broadcasts', element: <BroadcastsPage /> },
+                    { path: 'broadcasts/:id', element: <BroadcastPage /> },
                     { path: 'accounts', element: <AccountsPage /> },
                     { path: 'team', element: <TeamPage /> },
                     { path: 'audit-logs', element: <AuditLogPage /> },

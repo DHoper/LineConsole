@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using LineConsole.Infrastructure.Data.EfEntities;
 using LineConsole.Infrastructure.Data.EfEntities.Saas;
+using LineConsole.Infrastructure.Data.EfEntities.Broadcasts;
+using LineConsole.Infrastructure.Data.EfEntities.Media;
 using LineConsole.Infrastructure.Data.EfEntities.Tags;
 using LineConsole.Infrastructure.Identity;
 
@@ -65,6 +67,11 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IDataPro
     public DbSet<TagRuleEntity> TagRules { get; set; } = null!;
     public DbSet<SegmentEntity> Segments { get; set; } = null!;
     public DbSet<SegmentMenuRuleEntity> SegmentMenuRules { get; set; } = null!;
+    public DbSet<BroadcastEntity> Broadcasts { get; set; } = null!;
+    public DbSet<BroadcastBatchEntity> BroadcastBatches { get; set; } = null!;
+    public DbSet<TrackedLinkEntity> TrackedLinks { get; set; } = null!;
+    public DbSet<MessageImageEntity> MessageImages { get; set; } = null!;
+    public DbSet<MediaBlobEntity> MediaBlobs { get; set; } = null!;
 
     /// <summary>
     /// 所有時間一律用 UTC 存取。PostgreSQL 的 timestamptz 只收 UTC，傳入沒標時區（Unspecified）或本地時間的值會直接報錯；
@@ -145,6 +152,19 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IDataPro
         // 好友目前綁的分眾選單：選單刪掉就清空（LINE 那邊也會自動解除）
         builder.Entity<LineFriendEntity>().HasOne<RichMenuEntity>().WithMany().HasForeignKey(x => x.RichMenuId).OnDelete(DeleteBehavior.SetNull);
         builder.Entity<LineFriendEntity>().HasIndex(x => new { x.AccountId, x.RichMenuId });
+
+        // 推播
+        builder.Entity<BroadcastEntity>().Property(x => x.Status).HasConversion<string>();
+        builder.Entity<BroadcastEntity>().Property(x => x.Audience).HasConversion<string>();
+        builder.Entity<BroadcastEntity>().HasIndex(x => new { x.AccountId, x.CreatedAt });
+        builder.Entity<BroadcastEntity>().HasIndex(x => new { x.AccountId, x.Status });
+        builder.Entity<BroadcastEntity>().HasOne(x => x.Segment).WithMany().HasForeignKey(x => x.SegmentId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<BroadcastBatchEntity>().HasIndex(x => new { x.BroadcastId, x.Number }).IsUnique();
+        builder.Entity<BroadcastBatchEntity>().HasOne(x => x.Broadcast).WithMany().HasForeignKey(x => x.BroadcastId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<TrackedLinkEntity>().HasIndex(x => x.Code).IsUnique();
+        builder.Entity<TrackedLinkEntity>().HasIndex(x => x.BroadcastId);
+        builder.Entity<TrackedLinkEntity>().HasOne(x => x.Broadcast).WithMany().HasForeignKey(x => x.BroadcastId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<MessageImageEntity>().HasIndex(x => x.AccountId);
     }
 }
 

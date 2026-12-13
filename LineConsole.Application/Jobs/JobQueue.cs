@@ -37,6 +37,10 @@ public sealed class JobContext
     public required Guid JobId { get; init; }
     public required string Payload { get; init; }
     public required int Attempt { get; init; }
+    public int MaxAttempts { get; init; } = 5;
+
+    /// <summary>這次失敗就不會再重試了（工作要在這時把自己的資料標成失敗）</summary>
+    public bool IsLastAttempt => Attempt >= MaxAttempts;
     public Guid? WorkspaceId { get; init; }
     public Guid? AccountId { get; init; }
 

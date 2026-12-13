@@ -1,4 +1,6 @@
+using Amazon.S3;
 using LineConsole.Application.Audit;
+using LineConsole.Application.Broadcasts;
 using LineConsole.Application.Common.Interfaces;
 using LineConsole.Application.Friends;
 using LineConsole.Application.Infrastructure.Interfaces;
@@ -9,6 +11,7 @@ using LineConsole.Application.Tags;
 using LineConsole.Application.UserProfiles.Interfaces;
 using LineConsole.Application.Webhooks;
 using LineConsole.Application.Workspaces;
+using LineConsole.Infrastructure.Broadcasts;
 using LineConsole.Infrastructure.Data;
 using LineConsole.Infrastructure.Data.Repositories;
 using LineConsole.Infrastructure.Demo;
@@ -18,6 +21,7 @@ using LineConsole.Infrastructure.ExternalClients;
 using LineConsole.Infrastructure.Http;
 using LineConsole.Infrastructure.Identity;
 using LineConsole.Infrastructure.Jobs;
+using LineConsole.Infrastructure.Media;
 using LineConsole.Infrastructure.Scheduling;
 using LineConsole.Infrastructure.Security;
 using LineConsole.Infrastructure.Tags;
@@ -28,6 +32,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace LineConsole.Infrastructure;
 
@@ -132,6 +137,27 @@ public static class DependencyInjection
         services.AddScoped<IAutoTagger, AutoTagger>();
         services.AddScoped<IRichMenuUsage, RichMenuUsage>();
         services.AddScoped<IJobHandler, SegmentMenuSyncJob>();
+
+        // 推播
+        // 推播圖片：有設 S3 bucket（正式環境，從 SSM 讀）就放 S3，CloudFront /media/* 直接給；不然存在資料庫
+        var mediaBucket = configuration["LineConsole:Media:Bucket"];
+        if (!string.IsNullOrWhiteSpace(mediaBucket))
+        {
+            services.AddSingleton<IAmazonS3>(_ => new AmazonS3Client());
+            services.AddSingleton<IMediaStore>(sp => new S3MediaStore(sp.GetRequiredService<IAmazonS3>(), mediaBucket,
+                sp.GetRequiredService<ILogger<S3MediaStore>>()));
+        }
+        else
+        {
+            // 在 CloudFront 後面（正式環境）時 /media/* 是從 S3 給的：圖片存在資料庫的話，LINE 和瀏覽器都會抓不到
+            if (mode == AppMode.Live && !string.IsNullOrWhiteSpace(configuration["LineConsole:Edge:OriginSecret"]))
+                throw new InvalidOperationException(
+                    "正式環境（有設 LineConsole:Edge:OriginSecret）需要 LineConsole:Media:Bucket：CloudFront 的 /media/* 會去 S3 找推播圖片。");
+            services.AddScoped<IMediaStore, DatabaseMediaStore>();
+        }
+        services.AddScoped<IBroadcastService, BroadcastService>();
+        services.AddScoped<IBroadcastPublic, BroadcastPublic>();
+        services.AddScoped<IJobHandler, BroadcastSendJob>();
 
         // 背景工作佇列（存在資料庫）
         services.AddSingleton<JobSignal>();

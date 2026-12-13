@@ -101,6 +101,9 @@ public sealed class SegmentService : ISegmentService
         var segment = await FindAsync(accountId, segmentId, ct);
         if (await _db.SegmentMenuRules.AnyAsync(r => r.SegmentId == segmentId, ct))
             throw new AppException("SEGMENT_IN_USE", "這個分眾正用在分眾圖文選單，請先移除那條規則");
+        if (await _db.Broadcasts.AnyAsync(b => b.SegmentId == segmentId
+                && (b.Status == Application.Broadcasts.BroadcastStatus.Scheduled || b.Status == Application.Broadcasts.BroadcastStatus.Sending), ct))
+            throw new AppException("SEGMENT_IN_USE", "有預約中的推播要發給這個分眾，請先取消那則推播");
 
         _db.Segments.Remove(segment);
         await _db.SaveChangesAsync(ct);

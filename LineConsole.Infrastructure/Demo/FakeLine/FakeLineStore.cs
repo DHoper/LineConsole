@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Net;
 using System.Text.Json.Nodes;
 
 namespace LineConsole.Infrastructure.Demo.FakeLine;
@@ -152,5 +153,71 @@ public sealed class FakeLineStore
         {
             get { lock (_gate) return new Dictionary<string, string>(_userMenus); }
         }
+
+        // ---------- 推播（multicast、broadcast）與本月則數 ----------
+        private readonly List<SentMessage> _sent = new();
+        private readonly HashSet<string> _retryKeys = new(StringComparer.Ordinal);
+        private readonly Queue<HttpStatusCode> _failures = new();
+        private int? _quotaLimit = 3000;
+        private int _quotaUsed;
+        private int? _friendCount;
+
+        /// <summary>本月可以發幾則；null＝沒有上限。展示預設 3,000 則（台灣「中用量」方案）</summary>
+        public int? QuotaLimit
+        {
+            get { lock (_gate) return _quotaLimit; }
+            set { lock (_gate) _quotaLimit = value; }
+        }
+
+        public int QuotaUsed
+        {
+            get { lock (_gate) return _quotaUsed; }
+            set { lock (_gate) _quotaUsed = value; }
+        }
+
+        /// <summary>LINE 上的好友數（broadcast 算則數用）；沒設就用好友名單的人數</summary>
+        public int FriendCount
+        {
+            get { lock (_gate) return _friendCount ?? _followers.Count; }
+            set { lock (_gate) _friendCount = value; }
+        }
+
+        /// <summary>接下來幾次發送失敗（測試重試用），例如 500 或 429（太頻繁）</summary>
+        public void FailNextSends(HttpStatusCode status, int times = 1)
+        {
+            lock (_gate)
+                for (var i = 0; i < times; i++) _failures.Enqueue(status);
+        }
+
+        public HttpStatusCode? TakeFailure()
+        {
+            lock (_gate) return _failures.Count > 0 ? _failures.Dequeue() : null;
+        }
+
+        /// <summary>收下一次發送：金鑰送過了回 Duplicate；則數不夠回 LimitReached（整次不送，跟 LINE 一樣）</summary>
+        public SendOutcome Accept(string? retryKey, string kind, IReadOnlyList<string> to, int count, string messages)
+        {
+            lock (_gate)
+            {
+                if (retryKey is not null && _retryKeys.Contains(retryKey))
+                    return SendOutcome.Duplicate;
+                if (_quotaLimit is { } limit && _quotaUsed + count > limit)
+                    return SendOutcome.LimitReached;
+                if (retryKey is not null) _retryKeys.Add(retryKey);
+                _quotaUsed += count;
+                _sent.Add(new SentMessage(DateTime.UtcNow, kind, to.ToList(), count, messages));
+                return SendOutcome.Accepted;
+            }
+        }
+
+        /// <summary>送出去的訊息（測試、展示確認用）</summary>
+        public List<SentMessage> Sent
+        {
+            get { lock (_gate) return _sent.ToList(); }
+        }
     }
+
+    public enum SendOutcome { Accepted, Duplicate, LimitReached }
+
+    public sealed record SentMessage(DateTime At, string Kind, IReadOnlyList<string> To, int Count, string Messages);
 }

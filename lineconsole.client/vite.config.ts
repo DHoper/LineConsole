@@ -56,6 +56,11 @@ function devServer(): ServerOptions {
                 target,
                 secure: false,
             },
+            // 推播圖片、追蹤連結（公開網址，不在 /api 底下）
+            '^/(media|r)/': {
+                target,
+                secure: false,
+            },
         },
         port: parseInt(env.DEV_SERVER_PORT || '54781'),
         https: {

@@ -69,6 +69,22 @@ public sealed class ProductionHardeningTests
     }
 
     [Fact]
+    public async Task 追蹤連結限流_同一個訪客狂點會被擋_圖片不限()
+    {
+        await using var app = new App(("LineConsole:Edge:OriginSecret", Secret), ("LineConsole:RateLimit:LinkPerMinute", "2"));
+        var client = app.CreateApiClient();
+        for (var i = 0; i < 2; i++)
+            Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(ViaCloudFront(HttpMethod.Get, "/r/abcdefghij"), Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.SendAsync(ViaCloudFront(HttpMethod.Get, "/r/abcdefghij"), Ct)).StatusCode);
+
+        // 別的好友各自計算；推播圖片（LINE 的伺服器來抓）不受影響
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.SendAsync(ViaCloudFront(HttpMethod.Get, "/r/abcdefghij", viewer: "198.51.100.4:443"), Ct)).StatusCode);
+        for (var i = 0; i < 3; i++)
+            Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(ViaCloudFront(HttpMethod.Get, $"/media/{Guid.NewGuid()}"), Ct)).StatusCode);
+    }
+
+    [Fact]
     public async Task 登入限流_同一個訪客超過次數回429_不同訪客各自計算()
     {
         await using var app = new App(("LineConsole:Edge:OriginSecret", Secret), ("LineConsole:RateLimit:AuthPerMinute", "3"));
@@ -147,5 +163,15 @@ public sealed class ProductionHardeningTests
         using var app = new App(("LineConsole:Mode", "Live"), ("ConnectionStrings:DefaultConnection", ""), ("Jwt:Key", new string('k', 48)));
         var ex = Assert.ThrowsAny<Exception>(() => app.CreateApiClient());
         Assert.Contains("PostgreSQL", ex.ToString());
+    }
+
+    [Fact]
+    public void 正式環境在CloudFront後面卻沒設圖片的S3_啟動就失敗()
+    {
+        // 連線字串隨便給一個就好：還沒連資料庫就會先因為缺 bucket 失敗
+        using var app = new App(("LineConsole:Mode", "Live"), ("ConnectionStrings:DefaultConnection", "Host=127.0.0.1;Database=none;Username=x;Password=y"),
+            ("Jwt:Key", new string('k', 48)), ("LineConsole:Edge:OriginSecret", Secret));
+        var ex = Assert.ThrowsAny<Exception>(() => app.CreateApiClient());
+        Assert.Contains("LineConsole:Media:Bucket", ex.ToString());
     }
 }

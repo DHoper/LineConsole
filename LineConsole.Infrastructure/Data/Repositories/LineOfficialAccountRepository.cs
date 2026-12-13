@@ -1,6 +1,7 @@
 ﻿using LineConsole.Application.LineOfficialAccounts.Interfaces;
 using LineConsole.Domain.Entities;
 using LineConsole.Infrastructure.Data.EfEntities;
+using LineConsole.Infrastructure.Media;
 using LineConsole.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,11 +14,13 @@ public class LineOfficialAccountRepository : ILineOfficialAccountRepository
 {
     private readonly ApplicationDbContext _db;
     private readonly CredentialProtector _protector;
+    private readonly IMediaStore _media;
 
-    public LineOfficialAccountRepository(ApplicationDbContext db, CredentialProtector protector)
+    public LineOfficialAccountRepository(ApplicationDbContext db, CredentialProtector protector, IMediaStore media)
     {
         _db = db;
         _protector = protector;
+        _media = media;
     }
 
     public async Task<string> GetAccessTokenAsync(Guid lineOfficialAccountId, CancellationToken ct = default)
@@ -111,6 +114,12 @@ public class LineOfficialAccountRepository : ILineOfficialAccountRepository
 
     public async Task DeleteAsync(Guid lineOfficialAccountId, CancellationToken ct = default)
     {
+        // 推播（批次、追蹤連結跟著推播刪）、推播圖片（紀錄和檔案）
+        await _db.Broadcasts.Where(b => b.AccountId == lineOfficialAccountId).ExecuteDeleteAsync(ct);
+        var imageIds = await _db.MessageImages.Where(i => i.AccountId == lineOfficialAccountId).Select(i => i.Id).ToListAsync(ct);
+        await _db.MessageImages.Where(i => i.AccountId == lineOfficialAccountId).ExecuteDeleteAsync(ct);
+        await _media.DeleteAsync(imageIds, ct);
+
         // 標籤、分眾（直接刪，不用先載入）
         await _db.SegmentMenuRules.Where(r => r.AccountId == lineOfficialAccountId).ExecuteDeleteAsync(ct);
         await _db.Segments.Where(s => s.AccountId == lineOfficialAccountId).ExecuteDeleteAsync(ct);

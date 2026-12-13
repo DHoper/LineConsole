@@ -5,6 +5,7 @@ using LineConsole.Domain.Entities;
 using LineConsole.Infrastructure.Data;
 using LineConsole.Infrastructure.Data.EfEntities;
 using LineConsole.Infrastructure.Data.Repositories;
+using LineConsole.Infrastructure.Media;
 using LineConsole.Infrastructure.Security;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.Sqlite;
@@ -60,7 +61,7 @@ public sealed class OfficialAccountAccessTests : IDisposable
     // 這裡直接寫入明碼 token（模擬 M0 以前的舊資料）：也順便確認舊資料解不開時會原樣使用
     private OfficialAccountAccess AccessAs(string? identityUserId) =>
         new(new FixedUser(identityUserId),
-            new LineOfficialAccountRepository(_db, new CredentialProtector(new EphemeralDataProtectionProvider(), NullLogger<CredentialProtector>.Instance)));
+            new LineOfficialAccountRepository(_db, new CredentialProtector(new EphemeralDataProtectionProvider(), NullLogger<CredentialProtector>.Instance), new DatabaseMediaStore(_db, TimeProvider.System)));
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

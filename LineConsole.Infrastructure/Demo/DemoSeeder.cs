@@ -1,4 +1,5 @@
 using LineConsole.Application.Audit;
+using LineConsole.Application.Broadcasts;
 using LineConsole.Application.Common.Interfaces;
 using LineConsole.Application.Common.Models;
 using LineConsole.Application.Friends;
@@ -14,6 +15,7 @@ using LineConsole.Application.Tags;
 using LineConsole.Application.Webhooks;
 using LineConsole.Application.Workspaces;
 using LineConsole.Domain.Entities;
+using LineConsole.Infrastructure.Broadcasts;
 using LineConsole.Infrastructure.Data;
 using LineConsole.Infrastructure.Demo.FakeLine;
 using LineConsole.Infrastructure.Identity;
@@ -137,10 +139,21 @@ public static class DemoSeeder
         foreach (var (id, ids) in tagIds)
             await SeedSegmentsAsync(id, ids, tags, segments, segmentMenus, simulator, processor, db, time, ct);
 
+        // 推播：真的按「立即發送」，由下面的背景工作送到假 LINE，送完再把時間改成幾天前、補上點擊數
+        var broadcasts = ActivatorUtilities.CreateInstance<BroadcastService>(services, (IOfficialAccountAccess)access, (IAuditLog)audit);
+        var sentBroadcasts = new List<(Guid Id, DemoData.DemoBroadcast Demo)>();
+        foreach (var (id, _) in tagIds)
+            sentBroadcasts.AddRange(await SeedBroadcastsAsync(id, broadcasts, db, zone, now, ct));
+
         var runner = services.GetRequiredService<IJobRunner>();
         while (await runner.RunDueAsync(10, ct) > 0)
         {
         }
+
+        // 推播是背景工作（另一個資料庫連線）送的：先丟掉這裡記住的舊狀態，才讀得到送完的數字
+        db.ChangeTracker.Clear();
+        foreach (var (id, demo) in sentBroadcasts)
+            await BackdateBroadcastAsync(db, id, demo, now.UtcDateTime, ct);
 
         await team.InviteAsync(new InviteMemberInput { Email = DemoData.InvitedStaffEmail, Role = WorkspaceRole.Member }, ct);
     }
@@ -189,6 +202,70 @@ public static class DemoSeeder
 
         var memberMenu = await db.RichMenus.AsNoTracking().FirstAsync(m => m.LineOfficialAccountId == accountId && m.Name == DemoData.MemberMenu, ct);
         await segmentMenus.CreateRuleAsync(accountId, new SaveSegmentMenuRuleInput(members.Id, memberMenu.LineRichMenuId), ct);
+    }
+
+    private static async Task<List<(Guid, DemoData.DemoBroadcast)>> SeedBroadcastsAsync(Guid accountId, BroadcastService broadcasts,
+        ApplicationDbContext db, TimeZoneInfo zone, DateTimeOffset now, CancellationToken ct)
+    {
+        var segmentIds = await db.Segments.AsNoTracking().Where(s => s.AccountId == accountId).ToDictionaryAsync(s => s.Name, s => s.Id, ct);
+        var sent = new List<(Guid, DemoData.DemoBroadcast)>();
+        foreach (var demo in DemoData.Broadcasts)
+        {
+            List<MessageItem> messages = [new MessageItem { Type = MessageKinds.Text, Text = demo.Text }];
+            if (demo.WithCard)
+                messages.Add(new MessageItem
+                {
+                    Type = MessageKinds.Buttons, Title = "會員專區", Text = "查看你的集點和優惠券",
+                    Buttons = [new MessageButton("打開會員專區", ButtonActions.Uri, demo.Url), new MessageButton("我的優惠券", ButtonActions.Message, "我的優惠券")]
+                });
+            var segmentId = demo.Segment is null ? (Guid?)null : segmentIds[demo.Segment];
+            var draft = await broadcasts.CreateAsync(accountId, new SaveBroadcastInput(demo.Name,
+                segmentId is null ? BroadcastAudience.All : BroadcastAudience.Segment, segmentId, messages), ct);
+
+            if (demo.SentDaysAgo is not null)
+            {
+                await broadcasts.ScheduleAsync(accountId, draft.Id, new ScheduleBroadcastInput(null), ct);
+                sent.Add((draft.Id, demo));
+            }
+            else if (demo.ScheduleDaysAhead is { } days)
+            {
+                // 預約在 N 天後早上 10 點（台灣時間）
+                var local = TimeZoneInfo.ConvertTime(now, zone).Date.AddDays(days).AddHours(10);
+                var at = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), zone);
+                await broadcasts.ScheduleAsync(accountId, draft.Id, new ScheduleBroadcastInput(DateTime.SpecifyKind(at, DateTimeKind.Utc)), ct);
+            }
+        }
+        return sent;
+    }
+
+    /// <summary>把剛送出的展示推播改成「N 天前送的」，點擊數按比例補上（只有展示資料會這樣做）</summary>
+    private static async Task BackdateBroadcastAsync(ApplicationDbContext db, Guid broadcastId, DemoData.DemoBroadcast demo, DateTime now,
+        CancellationToken ct)
+    {
+        var b = await db.Broadcasts.FirstAsync(x => x.Id == broadcastId, ct);
+        var sentAt = now.AddDays(-demo.SentDaysAgo!.Value).Date.AddHours(3);   // 台灣時間上午 11 點
+        var shift = sentAt - (b.StartedAt ?? now);
+        b.CreatedAt = sentAt.AddHours(-20);
+        b.UpdatedAt = sentAt;
+        b.ScheduledAt = sentAt;
+        b.StartedAt = sentAt;
+        b.CompletedAt = (b.CompletedAt ?? now) + shift;
+
+        foreach (var batch in await db.BroadcastBatches.Where(x => x.BroadcastId == broadcastId).ToListAsync(ct))
+            batch.SentAt = batch.SentAt + shift;
+
+        var links = await db.TrackedLinks.Where(x => x.BroadcastId == broadcastId).ToListAsync(ct);
+        foreach (var link in links)
+        {
+            link.CreatedAt = sentAt;
+            link.Clicks = (int)Math.Round(b.SentCount * demo.ClickRate / links.Count);
+            link.LastClickedAt = link.Clicks > 0 ? sentAt.AddHours(30) : null;
+        }
+
+        var audit = await db.AuditLogs.Where(a => a.Action == AuditActions.BroadcastScheduled && a.Target == b.Name).ToListAsync(ct);
+        foreach (var entry in audit)
+            entry.CreatedAt = sentAt;
+        await db.SaveChangesAsync(ct);
     }
 
     private static RichMenuDTO ToDto(DemoData.Menu m) => new()

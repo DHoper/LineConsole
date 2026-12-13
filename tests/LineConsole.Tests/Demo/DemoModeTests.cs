@@ -117,6 +117,47 @@ public sealed class DemoModeTests : IClassFixture<DemoModeTests.DemoApp>
     }
 
     [Fact]
+    public async Task 展示資料有推播_已發送的有點擊_明天的預約_草稿()
+    {
+        var token = (await LoginAsync("demo@lineconsole.dev", "Demo1234")).GetProperty("token").GetString()!;
+        var cafe = (await AccountsAsync(token)).First(a => a.GetProperty("channelName").GetString() == "LineConsole 咖啡館").GetProperty("id").GetString();
+
+        async Task<JsonElement> Data(string url)
+        {
+            var res = await _client.SendAsync(Get(url, token), Ct);
+            res.EnsureSuccessStatusCode();
+            return (await res.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("data");
+        }
+
+        var list = (await Data($"/api/accounts/{cafe}/broadcasts")).GetProperty("items").EnumerateArray()
+            .ToDictionary(b => b.GetProperty("name").GetString()!, b => b);
+        Assert.Equal(4, list.Count);
+
+        var all = list["三週年慶開跑"];
+        Assert.Equal("Sent", all.GetProperty("status").GetString());
+        Assert.Equal("All", all.GetProperty("audience").GetString());
+        Assert.True(all.GetProperty("sentCount").GetInt32() > 100, all.ToString());
+        Assert.True(all.GetProperty("clicks").GetInt32() > 0, all.ToString());
+        Assert.True(all.GetProperty("startedAt").GetDateTime() < DateTime.UtcNow.AddDays(-9), all.ToString());
+
+        var members = list["會員限定：拿鐵第二杯半價"];
+        Assert.Equal("Segment", members.GetProperty("audience").GetString());
+        Assert.Equal("VIP 與常客", members.GetProperty("segmentName").GetString());
+        Assert.Equal(30, members.GetProperty("sentCount").GetInt32());   // 常客 30 位（VIP 都在裡面）
+        Assert.True(members.GetProperty("clicks").GetInt32() > 0, members.ToString());
+
+        var scheduled = list["聖誕節預購開跑"];
+        Assert.Equal("Scheduled", scheduled.GetProperty("status").GetString());
+        Assert.True(scheduled.GetProperty("scheduledAt").GetDateTime() > DateTime.UtcNow, scheduled.ToString());
+        Assert.Equal("Draft", list["新品試喝（草稿）"].GetProperty("status").GetString());
+
+        var quota = await Data($"/api/accounts/{cafe}/broadcasts/quota");
+        Assert.True(quota.GetProperty("available").GetBoolean(), quota.ToString());
+        Assert.True(quota.GetProperty("used").GetInt32() > 0, quota.ToString());
+        Assert.Equal(quota.GetProperty("limit").GetInt32() - quota.GetProperty("used").GetInt32(), quota.GetProperty("remaining").GetInt32());
+    }
+
+    [Fact]
     public async Task 新註冊的使用者_拿不到展示帳號的官方帳號()
     {
         var demo = await LoginAsync("demo@lineconsole.dev", "Demo1234");
