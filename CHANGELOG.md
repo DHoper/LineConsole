@@ -4,6 +4,36 @@
 
 ## [未發佈] revamp
 
+### M4 正式環境地基（為了部署到 AWS、正式收費）
+
+計畫、決策、上線步驟見 `docs/PLAN.md`、`docs/DECISIONS.md`、`docs/DEPLOY.md`。
+
+**改變**
+- 資料庫 SQL Server → **PostgreSQL**（Npgsql 10.0.4）。
+  - 舊 migration 全刪，重新產生 `Initial`。
+  - 所有時間欄位統一存 UTC（PostgreSQL `timestamptz` 只收 UTC）。
+  - 有連線字串就用 PostgreSQL，沒有就用 SQLite 記憶體資料庫；`Live` 模式沒設連線字串直接啟動失敗。
+  - `docker compose --profile live` 改用 `postgres:17-alpine`。
+- 套件全部升到最新修補版（.NET 10.0.16、Serilog 4.4.2、xunit.v3 4.0.4 等），開啟間接相依鎖版本。
+  - 修掉 3 個已知漏洞：`Microsoft.Bcl.Cryptography`（高）、`Microsoft.Extensions.Identity.Core`（高）、`Microsoft.AspNetCore.Identity.EntityFrameworkCore`（中）。
+- `Live` 模式日誌改成 JSON 輸出到標準輸出（給 CloudWatch），不再寫檔。
+- 拿掉程式裡的 HTTPS 轉址（HTTPS 由 CloudFront 和 Caddy 處理），正式模式加 HSTS。
+
+**新增**
+- **CloudFront 來源鎖定**：設了 `LineConsole:Edge:OriginSecret` 後，沒帶正確 `X-Origin-Verify` 標頭的請求一律 403；訪客 IP 改讀 `CloudFront-Viewer-Address`（或 `X-Forwarded-For` 最後一個）。
+- **限流**：登入/註冊每個 IP 每分鐘 20 次、其他 API 每個 IP 600 次、Webhook 每個官方帳號 3,000 次；超過回 429 和 `Retry-After`。
+- **安全標頭**：`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy`。
+- **健康檢查**：`/healthz`（程式活著）、`/readyz`（資料庫連得上）。
+- **雲端機密**：設 `LineConsole:Ssm:Path` 後啟動時從 AWS SSM 參數存放區讀設定。
+- `/api/system/info` 回報版本號（建映像時寫入 commit）。
+- **CI**：另外對真的 PostgreSQL 17 跑全部測試。
+- **自動部署** `deploy.yml`：`main` 的 CI 通過 → ARM 映像推到 ECR → 等正式網址回報新版本號、`/readyz` 正常才算成功。repo 變數 `DEPLOY_ENABLED=true` 才會執行。
+- 測試增加到 88 個：健康檢查、來源鎖定（沒帶、帶錯、健康檢查例外）、限流（超過回 429、不同訪客分開算、偽造 `X-Forwarded-For` 沒用）、安全標頭、`Live` 沒設資料庫啟動失敗。
+- `CLAUDE.md`、`docs/`：給之後的會話接手用。
+
+**雲端（在 `DHoper/protogonos-infra`，分支 `infra/lineconsole`，等核准）**
+- 東京共用主機 EC2 t4g.small＋RDS PostgreSQL 17 db.t4g.micro、CloudFront、ECR、媒體 S3、SES，約 US$45/月。
+
 ### M3 好友、LINE Webhook、概覽儀表板
 
 **新增**

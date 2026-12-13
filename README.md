@@ -2,7 +2,7 @@
 
 LineConsole 是一個讓店家串接並管理自己 LINE 官方帳號的後台：圖文選單（含排程）、好友（LINE Webhook）、概覽儀表板等。
 
-> 改版中（`revamp` 分支）。目前可以一行指令啟動「展示模式」，不需要 LINE 帳號。完整文件會在改版最後補齊。
+> 改版中，目標是部署到 AWS、正式收費的 SaaS。計畫見 [docs/PLAN.md](docs/PLAN.md)，現況見 [docs/STATUS.md](docs/STATUS.md)。目前可以一行指令啟動「展示模式」，不需要 LINE 帳號。
 
 ---
 
@@ -65,15 +65,17 @@ docker compose up --build
 | 模式 | 資料庫 | LINE | 用途 |
 |------|--------|------|------|
 | `Demo`（預設） | SQLite 記憶體資料庫，啟動時放入展示資料 | 模擬（`FakeLineClient`） | 展示、開發 |
-| `Live` | SQL Server，啟動時自動套用 migration | 真的 LINE Messaging API | 正式使用 |
+| `Live` | PostgreSQL，啟動時自動套用 migration | 真的 LINE Messaging API | 正式使用 |
 
 正式模式要設定以下三項（用環境變數或 `dotnet user-secrets`，不要寫進檔案）：
 
 - `LineConsole__Mode=Live`
-- `ConnectionStrings__DefaultConnection`
+- `ConnectionStrings__DefaultConnection`（PostgreSQL，例如 `Host=...;Database=lineconsole;Username=...;Password=...`）
 - `Jwt__Key`（至少 32 字元）
 
 用 Docker 的話，複製 `.env.example` 成 `.env` 填好，再執行 `docker compose --profile live up --build`。
+
+正式環境（AWS）的部署方式見 [docs/DEPLOY.md](docs/DEPLOY.md)：機密從 AWS SSM 讀，不用環境變數檔。
 
 **Webhook**：在 LINE Developers 把 Webhook URL 設成 `https://你的網域/api/webhooks/line/{官方帳號 ID}`，並開啟「Use webhook」。完整網址在概覽頁可以直接複製。
 
@@ -85,10 +87,11 @@ docker compose up --build
 |------|------|
 | 後端 | ASP.NET Core（.NET 10），Clean Architecture 分層：Domain、Application、Infrastructure、Server |
 | 前端 | React 19＋TypeScript＋Vite＋Tailwind／shadcn/ui |
-| 資料庫 | SQL Server＋EF Core（展示模式用 SQLite） |
+| 資料庫 | PostgreSQL＋EF Core（展示模式用 SQLite） |
 | 認證 | ASP.NET Identity＋JWT |
 | 外部整合 | LINE Messaging API |
-| 測試、CI | xUnit v3（單元、整合）、Playwright（端對端）、GitHub Actions |
+| 測試、CI | xUnit v3（單元、整合，SQLite 與 PostgreSQL 各跑一次）、Playwright（端對端）、GitHub Actions |
+| 部署 | AWS 東京：CloudFront → EC2（Docker、Caddy）→ RDS PostgreSQL；雲端藍圖在 `DHoper/protogonos-infra` |
 
 ---
 
@@ -97,7 +100,7 @@ docker compose up --build
 | 做什麼 | 指令 |
 |---|---|
 | 前端熱更新 | `dotnet run --project LineConsole.Server --launch-profile dev`（會一起開 Vite） |
-| 測試 | `dotnet test --solution LineConsole.sln` |
+| 測試 | `dotnet test --solution LineConsole.sln`（加 `LINECONSOLE_TEST_POSTGRES=<連線字串>` 改用 PostgreSQL） |
 | 端對端測試 | 在 `lineconsole.client` 執行 `npm run build`，再執行 `npx playwright test`。會自動用展示模式啟動後端；本機用已安裝的 Edge，不另外下載瀏覽器 |
 | 新增 migration | `dotnet tool restore`，再 `dotnet ef migrations add <名稱> -p LineConsole.Infrastructure -s LineConsole.Server -o Data/Migrations` |
 
