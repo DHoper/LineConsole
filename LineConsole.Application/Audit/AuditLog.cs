@@ -25,6 +25,14 @@ public static class AuditActions
     public const string AccountRemoved = "account.removed";
     public const string WebhookConfigured = "account.webhook_configured";
     public const string FriendsImportStarted = "friends.import_started";
+    public const string TagCreated = "tag.created";
+    public const string TagUpdated = "tag.updated";
+    public const string TagDeleted = "tag.deleted";
+    public const string TagRuleChanged = "tag.rule_changed";
+    public const string FriendTagsImported = "tag.csv_imported";
+    public const string SegmentSaved = "segment.saved";
+    public const string SegmentDeleted = "segment.deleted";
+    public const string SegmentMenuChanged = "segment_menu.changed";
 
     private static readonly Dictionary<string, string> Names = new()
     {
@@ -39,6 +47,14 @@ public static class AuditActions
         [AccountRemoved] = "解除綁定官方帳號",
         [WebhookConfigured] = "設定 Webhook",
         [FriendsImportStarted] = "開始匯入好友",
+        [TagCreated] = "新增標籤",
+        [TagUpdated] = "修改標籤",
+        [TagDeleted] = "刪除標籤",
+        [TagRuleChanged] = "修改自動貼標規則",
+        [FriendTagsImported] = "用 CSV 匯入標籤",
+        [SegmentSaved] = "儲存分眾",
+        [SegmentDeleted] = "刪除分眾",
+        [SegmentMenuChanged] = "修改分眾圖文選單",
     };
 
     /// <summary>其他模組（標籤、推播…）註冊自己的動作名稱</summary>

@@ -8,6 +8,8 @@ import RequireAuth from './RequireAuth';
 const AccountsPage = lazy(() => import('@/features/accounts/pages/AccountsPage'));
 const DashboardPage = lazy(() => import('@/features/dashboard/pages/DashboardPage'));
 const FriendsPage = lazy(() => import('@/features/friends/pages/FriendsPage'));
+const TagsPage = lazy(() => import('@/features/tags/pages/TagsPage'));
+const SegmentsPage = lazy(() => import('@/features/tags/pages/SegmentsPage'));
 const RichMenuList = lazy(() => import('@/features/richMenu/pages/RichMenuListPage'));
 const LoginPage = lazy(() => import('@/features/auth/pages/LoginPage'));
 const RegisterPage = lazy(() => import('@/features/auth/pages/RegisterPage'));
@@ -46,6 +48,8 @@ export const routes: RouteObject[] = [
                     { path: 'dashboard', element: <DashboardPage /> },
                     { path: 'rich-menu', element: <RichMenuList /> },
                     { path: 'friends', element: <FriendsPage /> },
+                    { path: 'tags', element: <TagsPage /> },
+                    { path: 'segments', element: <SegmentsPage /> },
                     { path: 'accounts', element: <AccountsPage /> },
                     { path: 'team', element: <TeamPage /> },
                     { path: 'audit-logs', element: <AuditLogPage /> },

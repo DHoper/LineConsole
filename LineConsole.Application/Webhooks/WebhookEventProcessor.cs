@@ -1,6 +1,7 @@
 ﻿using LineConsole.Application.Exceptions;
 using LineConsole.Application.Infrastructure.Interfaces;
 using LineConsole.Application.LineOfficialAccounts.Interfaces;
+using LineConsole.Application.Tags;
 using LineConsole.Domain.Entities;
 
 namespace LineConsole.Application.Webhooks;
@@ -16,6 +17,8 @@ public interface IWebhookEventProcessor
 /// - follow：新好友（向 LINE 查暱稱、頭像）或解除封鎖。
 /// - unfollow：封鎖。
 /// - message：更新最後互動時間。
+/// - postback（點了圖文選單的 Postback 區塊）：記下這位好友。
+/// - 以上都會套用自動貼標規則（<see cref="IAutoTagger"/>）。
 /// - 其他類型：標成略過，留著當紀錄。
 /// 比目前狀態舊的事件不會蓋掉新的狀態（交給 <see cref="LineFriend"/> 判斷）。每筆各自存檔，一筆失敗不影響其他筆。
 /// </summary>
@@ -25,14 +28,17 @@ public class WebhookEventProcessor : IWebhookEventProcessor
     private readonly IFriendRepository _friends;
     private readonly ILineOfficialAccountRepository _accounts;
     private readonly ILineClient _line;
+    private readonly IAutoTagger _autoTagger;
     private readonly TimeProvider _time;
 
-    public WebhookEventProcessor(IWebhookInboxRepository inbox, IFriendRepository friends, ILineOfficialAccountRepository accounts, ILineClient line, TimeProvider time)
+    public WebhookEventProcessor(IWebhookInboxRepository inbox, IFriendRepository friends, ILineOfficialAccountRepository accounts, ILineClient line,
+        IAutoTagger autoTagger, TimeProvider time)
     {
         _inbox = inbox;
         _friends = friends;
         _accounts = accounts;
         _line = line;
+        _autoTagger = autoTagger;
         _time = time;
     }
 
@@ -46,7 +52,7 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             var now = _time.GetUtcNow().UtcDateTime;
             try
             {
-                if (e.EventType is not ("follow" or "unfollow" or "message"))
+                if (e.EventType is not ("follow" or "unfollow" or "message" or "postback"))
                 {
                     e.MarkIgnored(now, "不處理的事件類型");
                 }
@@ -67,7 +73,8 @@ public class WebhookEventProcessor : IWebhookEventProcessor
                     {
                         case "follow": counted = friend.Follow(e.OccurredAt); break;
                         case "unfollow": counted = friend.Block(e.OccurredAt); break;
-                        default: friend.Message(e.OccurredAt); counted = true; break;
+                        case "message": friend.Message(e.OccurredAt); counted = true; break;
+                        default: counted = true; break;   // postback：只記下這位好友，貼標交給規則
                     }
 
                     if (isNew || (e.EventType == "follow" && friend.DisplayName is null))
@@ -75,6 +82,9 @@ public class WebhookEventProcessor : IWebhookEventProcessor
 
                     if (isNew) await _friends.AddAsync(friend, ct);
                     else await _friends.UpdateAsync(friend, ct);
+
+                    if (e.EventType != "unfollow")
+                        await _autoTagger.ApplyAsync(e, friend.Id, followChanged: e.EventType == "follow" && counted, ct);
 
                     if (counted) e.MarkProcessed(now);
                     else e.MarkIgnored(now, "狀態沒有改變（過時或重複的事件）");

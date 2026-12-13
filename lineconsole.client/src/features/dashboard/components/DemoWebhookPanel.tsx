@@ -1,8 +1,9 @@
-import { CircleCheck, CircleSlash, MessageSquare, Repeat, ShieldAlert, UserMinus, UserPlus } from 'lucide-react';
+import { CircleCheck, CircleSlash, MessageSquare, MousePointerClick, Repeat, Send, ShieldAlert, UserMinus, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { sendForgedWebhook, type SimulateKind, useSimulateWebhook } from '@/features/friends/api/friendsAPI';
 
 interface LogEntry {
@@ -17,6 +18,7 @@ const ACTIONS: { kind: SimulateKind; label: string; icon: typeof UserPlus }[] = 
     { kind: 'follow', label: '新好友加入', icon: UserPlus },
     { kind: 'unfollow', label: '好友封鎖', icon: UserMinus },
     { kind: 'message', label: '好友傳訊息', icon: MessageSquare },
+    { kind: 'postback', label: '好友點圖文選單', icon: MousePointerClick },
     { kind: 'redelivery', label: 'LINE 重送上一個事件', icon: Repeat },
 ];
 
@@ -24,6 +26,7 @@ const KIND_TEXT: Record<SimulateKind, string> = {
     follow: '新好友加入',
     unfollow: '好友封鎖',
     message: '好友傳訊息',
+    postback: '好友點圖文選單',
     redelivery: '重送事件',
 };
 
@@ -44,22 +47,34 @@ export default function DemoWebhookPanel({ accountId }: { accountId: string }) {
     const simulate = useSimulateWebhook(accountId);
     const [log, setLog] = useState<LogEntry[]>([]);
     const [forging, setForging] = useState(false);
+    const [text, setText] = useState('');
 
     const add = (entry: Omit<LogEntry, 'id' | 'at'>) =>
         setLog((prev) => [{ ...entry, id: Date.now() + Math.random(), at: new Date() }, ...prev].slice(0, 6));
 
-    const run = (kind: SimulateKind) =>
-        simulate.mutate(kind, {
-            onSuccess: (res) => {
-                const r = res.data;
-                if (!r) return;
-                if (r.duplicates > 0) {
-                    add({ tone: 'skip', text: `${KIND_TEXT[kind]}：webhookEventId 已經收過，略過不重複處理`, detail: r.webhookEventId });
-                } else {
-                    add({ tone: 'ok', text: `${KIND_TEXT[kind]}：簽章正確，已存進收件匣，背景服務處理中`, detail: r.webhookEventId });
-                }
+    const run = (kind: SimulateKind, value?: string) =>
+        simulate.mutate(
+            { kind, value },
+            {
+                onSuccess: (res) => {
+                    const r = res.data;
+                    if (!r) return;
+                    const what = value ? `${KIND_TEXT[kind]}「${value}」` : KIND_TEXT[kind];
+                    if (r.duplicates > 0) {
+                        add({ tone: 'skip', text: `${what}：webhookEventId 已經收過，略過不重複處理`, detail: r.webhookEventId });
+                    } else {
+                        add({ tone: 'ok', text: `${what}：簽章正確，已存進收件匣，背景服務處理中`, detail: r.webhookEventId });
+                    }
+                },
             },
-        });
+        );
+
+    const sendText = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!text.trim()) return;
+        run('message', text.trim());
+        setText('');
+    };
 
     const forge = async () => {
         setForging(true);
@@ -96,6 +111,21 @@ export default function DemoWebhookPanel({ accountId }: { accountId: string }) {
                         送一個偽造簽章的請求
                     </Button>
                 </div>
+
+                <form onSubmit={sendText} className="flex gap-2">
+                    <Input
+                        value={text}
+                        onChange={(e) => setText(e.target.value)}
+                        maxLength={100}
+                        placeholder="自己打一句好友傳的話，例如「我想訂位」，試試自動貼標籤"
+                        aria-label="好友傳的訊息"
+                        className="h-8"
+                    />
+                    <Button type="submit" variant="outline" size="sm" disabled={simulate.isPending || !text.trim()}>
+                        <Send className="h-4 w-4" />
+                        送出
+                    </Button>
+                </form>
 
                 {log.length > 0 && (
                     <ul className="divide-y rounded-md border text-sm" aria-live="polite">

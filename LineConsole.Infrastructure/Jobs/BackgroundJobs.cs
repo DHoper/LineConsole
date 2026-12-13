@@ -59,6 +59,14 @@ public sealed class JobQueue : IJobQueue
         return job.Id;
     }
 
+    public async Task<Guid> EnqueueOnceAsync(string type, Guid accountId, object payload, int maxAttempts = 5, CancellationToken ct = default)
+    {
+        var waiting = await _db.BackgroundJobs.AsNoTracking()
+            .Where(j => j.AccountId == accountId && j.Type == type && j.Status == BackgroundJobStatus.Pending)
+            .Select(j => (Guid?)j.Id).FirstOrDefaultAsync(ct);
+        return waiting ?? await EnqueueAsync(type, payload, accountId: accountId, maxAttempts: maxAttempts, ct: ct);
+    }
+
     public async Task<JobView?> GetAsync(Guid jobId, CancellationToken ct = default)
     {
         var job = await _db.BackgroundJobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == jobId, ct);

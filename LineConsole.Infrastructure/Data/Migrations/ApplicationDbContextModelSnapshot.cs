@@ -69,14 +69,22 @@ namespace LineConsole.Infrastructure.Data.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("picture_url");
 
+                    b.Property<Guid?>("RichMenuId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rich_menu_id");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer")
                         .HasColumnName("status");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("RichMenuId");
+
                     b.HasIndex("AccountId", "LineUserId")
                         .IsUnique();
+
+                    b.HasIndex("AccountId", "RichMenuId");
 
                     b.ToTable("line_friends");
                 });
@@ -651,6 +659,194 @@ namespace LineConsole.Infrastructure.Data.Migrations
                     b.ToTable("workspace_members");
                 });
 
+            modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.Tags.FriendTagEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("color");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("friend_tags");
+                });
+
+            modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.Tags.FriendTagLinkEntity", b =>
+                {
+                    b.Property<Guid>("FriendId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("friend_id");
+
+                    b.Property<Guid>("TagId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tag_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("source");
+
+                    b.HasKey("FriendId", "TagId");
+
+                    b.HasIndex("TagId");
+
+                    b.ToTable("friend_tag_links");
+                });
+
+            modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.Tags.SegmentEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Conditions")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("conditions");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.ToTable("segments");
+                });
+
+            modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.Tags.SegmentMenuRuleEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("integer")
+                        .HasColumnName("priority");
+
+                    b.Property<Guid>("RichMenuId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rich_menu_id");
+
+                    b.Property<Guid>("SegmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("segment_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RichMenuId");
+
+                    b.HasIndex("SegmentId");
+
+                    b.HasIndex("AccountId", "SegmentId")
+                        .IsUnique();
+
+                    b.ToTable("segment_menu_rules");
+                });
+
+            modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.Tags.TagRuleEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Match")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("match");
+
+                    b.Property<Guid>("TagId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tag_id");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("trigger");
+
+                    b.Property<string>("Value")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("value");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TagId");
+
+                    b.HasIndex("AccountId", "Trigger");
+
+                    b.ToTable("tag_rules");
+                });
+
             modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.UserProfileEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -912,6 +1108,14 @@ namespace LineConsole.Infrastructure.Data.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.LineFriendEntity", b =>
+                {
+                    b.HasOne("LineConsole.Infrastructure.Data.EfEntities.RichMenuEntity", null)
+                        .WithMany()
+                        .HasForeignKey("RichMenuId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
             modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.LineOfficialAccountEntity", b =>
                 {
                     b.HasOne("LineConsole.Infrastructure.Data.EfEntities.UserProfileEntity", "UserProfile")
@@ -981,6 +1185,55 @@ namespace LineConsole.Infrastructure.Data.Migrations
                     b.Navigation("UserProfile");
 
                     b.Navigation("Workspace");
+                });
+
+            modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.Tags.FriendTagLinkEntity", b =>
+                {
+                    b.HasOne("LineConsole.Infrastructure.Data.EfEntities.LineFriendEntity", "Friend")
+                        .WithMany()
+                        .HasForeignKey("FriendId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("LineConsole.Infrastructure.Data.EfEntities.Tags.FriendTagEntity", "Tag")
+                        .WithMany()
+                        .HasForeignKey("TagId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Friend");
+
+                    b.Navigation("Tag");
+                });
+
+            modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.Tags.SegmentMenuRuleEntity", b =>
+                {
+                    b.HasOne("LineConsole.Infrastructure.Data.EfEntities.RichMenuEntity", "RichMenu")
+                        .WithMany()
+                        .HasForeignKey("RichMenuId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("LineConsole.Infrastructure.Data.EfEntities.Tags.SegmentEntity", "Segment")
+                        .WithMany()
+                        .HasForeignKey("SegmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("RichMenu");
+
+                    b.Navigation("Segment");
+                });
+
+            modelBuilder.Entity("LineConsole.Infrastructure.Data.EfEntities.Tags.TagRuleEntity", b =>
+                {
+                    b.HasOne("LineConsole.Infrastructure.Data.EfEntities.Tags.FriendTagEntity", "Tag")
+                        .WithMany()
+                        .HasForeignKey("TagId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tag");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>

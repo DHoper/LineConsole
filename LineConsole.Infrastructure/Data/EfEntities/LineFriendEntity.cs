@@ -50,4 +50,11 @@ public class LineFriendEntity
     [Required]
     [Column("created_at")]
     public DateTime CreatedAt { get; set; }
+
+    /// <summary>
+    /// 分眾圖文選單：目前在 LINE 上綁給這位好友的選單（rich_menus.id）。沒有綁就是看預設選單。
+    /// 只由分眾選單的背景工作更新；選單刪掉時自動清空。
+    /// </summary>
+    [Column("rich_menu_id")]
+    public Guid? RichMenuId { get; set; }
 }

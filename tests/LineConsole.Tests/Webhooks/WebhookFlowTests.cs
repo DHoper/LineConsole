@@ -205,13 +205,14 @@ public sealed class WebhookFlowTests : IClassFixture<WebhookFlowTests.App>
     public async Task Unsupported_events_are_marked_ignored()
     {
         var (token, accountId, secret) = await NewAccountAsync();
-        var postback = Event("postback", UserId(), App.Local(Today, 9));
+        // postback 從 M7 開始會處理（自動貼標）；beacon 之類的還是略過
+        var beacon = Event("beacon", UserId(), App.Local(Today, 9));
         var groupMessage = Event("message", null, App.Local(Today, 9));
         groupMessage["source"] = new JsonObject { ["type"] = "group", ["groupId"] = "C" + new string('1', 32) };
 
-        await SendAndProcessAsync(accountId, secret, postback, groupMessage);
+        await SendAndProcessAsync(accountId, secret, beacon, groupMessage);
 
-        Assert.Equal(LineWebhookEventStatus.Ignored, await InboxStatusAsync(accountId, (string)postback["webhookEventId"]!));
+        Assert.Equal(LineWebhookEventStatus.Ignored, await InboxStatusAsync(accountId, (string)beacon["webhookEventId"]!));
         Assert.Equal(LineWebhookEventStatus.Ignored, await InboxStatusAsync(accountId, (string)groupMessage["webhookEventId"]!));
         Assert.Equal(0, (await GetDataAsync($"/api/accounts/{accountId}/friends", token)).GetProperty("total").GetInt32());
     }

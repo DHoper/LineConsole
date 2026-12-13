@@ -1,3 +1,4 @@
+using LineConsole.Application.Friends;
 using LineConsole.Application.Webhooks;
 using LineConsole.Domain.Entities;
 using LineConsole.Infrastructure.Data.EfEntities;
@@ -37,7 +38,7 @@ public class FriendRepository : IFriendRepository
         _db.Entry(entity).State = EntityState.Detached;
     }
 
-    public async Task<(List<LineFriend> Items, int Total)> SearchAsync(Guid lineOfficialAccountId, LineFriendStatus? status, string? keyword,
+    public async Task<(List<LineFriend> Items, int Total)> SearchAsync(Guid lineOfficialAccountId, LineFriendStatus? status, string? keyword, Guid? tagId,
         int skip, int take, CancellationToken ct = default)
     {
         var q = _db.LineFriends.AsNoTracking().Where(x => x.AccountId == lineOfficialAccountId);
@@ -45,6 +46,8 @@ public class FriendRepository : IFriendRepository
             q = q.Where(x => x.Status == status);
         if (!string.IsNullOrEmpty(keyword))
             q = q.Where(x => x.DisplayName != null && x.DisplayName.Contains(keyword));
+        if (tagId is { } tag)
+            q = q.Where(x => _db.FriendTagLinks.Any(l => l.FriendId == x.Id && l.TagId == tag));
 
         var total = await q.CountAsync(ct);
         var items = await q.OrderByDescending(x => x.FollowedAt).ThenBy(x => x.Id).Skip(skip).Take(take).ToListAsync(ct);
@@ -89,6 +92,9 @@ public class FriendRepository : IFriendRepository
         await _db.SaveChangesAsync(ct);
         foreach (var e in entities) _db.Entry(e).State = EntityState.Detached;
     }
+
+    public Task<Dictionary<Guid, List<TagChip>>> GetTagsAsync(IReadOnlyCollection<Guid> friendIds, CancellationToken ct = default) =>
+        LineConsole.Infrastructure.Tags.FriendTagReader.LoadAsync(_db, friendIds, ct);
 
     private static void Copy(LineFriend f, LineFriendEntity e)
     {

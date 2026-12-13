@@ -15,6 +15,14 @@ export interface Friend {
     followedAt: string;
     blockedAt: string | null;
     lastMessageAt: string | null;
+    /** 好友身上的標籤 */
+    tags: FriendTag[];
+}
+
+export interface FriendTag {
+    id: string;
+    name: string;
+    color: string;
 }
 
 export interface PagedResult<T> {
@@ -27,6 +35,8 @@ export interface PagedResult<T> {
 export interface FriendQuery {
     status?: 'following' | 'blocked';
     keyword?: string;
+    /** 只看有這個標籤的好友 */
+    tagId?: string;
     page: number;
     pageSize: number;
 }
@@ -51,7 +61,7 @@ export interface Dashboard {
     activeSchedules: number;
 }
 
-export type SimulateKind = 'follow' | 'unfollow' | 'message' | 'redelivery';
+export type SimulateKind = 'follow' | 'unfollow' | 'message' | 'postback' | 'redelivery';
 
 export interface SimulateResult {
     kind: SimulateKind;
@@ -66,8 +76,9 @@ export const friendsAPI = {
         (await axiosClient.get(`/accounts/${accountId}/friends`, { params: q })).data,
     dashboard: async (accountId: string): Promise<ApiResponse<Dashboard>> =>
         (await axiosClient.get(`/accounts/${accountId}/dashboard`)).data,
-    simulate: async (accountId: string, kind: SimulateKind): Promise<ApiResponse<SimulateResult>> =>
-        (await axiosClient.post(`/accounts/${accountId}/demo/webhook-events`, { kind })).data,
+    /** value：好友傳的文字（message）或點的區塊資料（postback）；不填就隨機挑 */
+    simulate: async (accountId: string, kind: SimulateKind, value?: string): Promise<ApiResponse<SimulateResult>> =>
+        (await axiosClient.post(`/accounts/${accountId}/demo/webhook-events`, { kind, value: value || null })).data,
 };
 
 const keys = {
@@ -101,11 +112,12 @@ export const useDashboard = (accountId: string) =>
 export const useSimulateWebhook = (accountId: string) => {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (kind: SimulateKind) => friendsAPI.simulate(accountId, kind),
+        mutationFn: ({ kind, value }: { kind: SimulateKind; value?: string }) => friendsAPI.simulate(accountId, kind, value),
         onSuccess: () => {
+            // 事件可能觸發自動貼標籤、換分眾選單：標籤和分眾的人數也一起重抓
             const refresh = () => {
-                qc.invalidateQueries({ queryKey: keys.dashboard(accountId) });
-                qc.invalidateQueries({ queryKey: keys.friends(accountId) });
+                for (const key of [keys.dashboard(accountId), keys.friends(accountId), ['tags', accountId], ['segments', accountId], ['segment-menus', accountId]])
+                    qc.invalidateQueries({ queryKey: key });
             };
             setTimeout(refresh, 800);
             setTimeout(refresh, 2500);

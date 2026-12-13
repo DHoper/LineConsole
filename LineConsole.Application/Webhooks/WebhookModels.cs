@@ -34,8 +34,12 @@ public interface IFriendRepository
     Task AddAsync(LineFriend friend, CancellationToken ct = default);
     Task UpdateAsync(LineFriend friend, CancellationToken ct = default);
 
-    /// <summary>分頁查詢：狀態、名稱關鍵字；依加入時間新的在前</summary>
-    Task<(List<LineFriend> Items, int Total)> SearchAsync(Guid lineOfficialAccountId, LineFriendStatus? status, string? keyword, int skip, int take, CancellationToken ct = default);
+    /// <summary>分頁查詢：狀態、名稱關鍵字、標籤；依加入時間新的在前</summary>
+    Task<(List<LineFriend> Items, int Total)> SearchAsync(Guid lineOfficialAccountId, LineFriendStatus? status, string? keyword, Guid? tagId,
+        int skip, int take, CancellationToken ct = default);
+
+    /// <summary>這些好友各自有哪些標籤</summary>
+    Task<Dictionary<Guid, List<Friends.TagChip>>> GetTagsAsync(IReadOnlyCollection<Guid> friendIds, CancellationToken ct = default);
 
     Task<(int Following, int Blocked)> CountAsync(Guid lineOfficialAccountId, CancellationToken ct = default);
 

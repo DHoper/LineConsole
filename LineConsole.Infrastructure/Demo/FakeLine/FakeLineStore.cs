@@ -46,6 +46,8 @@ public sealed class FakeLineStore
                 if (!_menus.Remove(id)) return false;
                 _images.Remove(id);
                 if (_defaultMenuId == id) _defaultMenuId = null;
+                foreach (var user in _userMenus.Where(x => x.Value == id).Select(x => x.Key).ToList())
+                    _userMenus.Remove(user);   // LINE 刪掉選單時，綁定這個選單的人自動回到預設選單
                 return true;
             }
         }
@@ -112,6 +114,43 @@ public sealed class FakeLineStore
         public List<string> Followers
         {
             get { lock (_gate) return _followers.ToList(); }
+        }
+
+        // ---------- 個別好友綁定的選單（POST /v2/bot/richmenu/bulk/link、unlink） ----------
+        private readonly Dictionary<string, string> _userMenus = new(StringComparer.Ordinal);
+
+        /// <summary>呼叫了幾次批次綁定／解除（測試確認有分批）</summary>
+        public int BulkCalls { get; private set; }
+
+        public bool LinkUsers(string menuId, IEnumerable<string> userIds)
+        {
+            lock (_gate)
+            {
+                BulkCalls++;
+                if (!_menus.ContainsKey(menuId)) return false;
+                foreach (var u in userIds) _userMenus[u] = menuId;
+                return true;
+            }
+        }
+
+        public void UnlinkUsers(IEnumerable<string> userIds)
+        {
+            lock (_gate)
+            {
+                BulkCalls++;
+                foreach (var u in userIds) _userMenus.Remove(u);
+            }
+        }
+
+        /// <summary>這位好友綁定的選單；沒有就是看預設選單</summary>
+        public string? UserMenu(string userId)
+        {
+            lock (_gate) return _userMenus.GetValueOrDefault(userId);
+        }
+
+        public Dictionary<string, string> UserMenus
+        {
+            get { lock (_gate) return new Dictionary<string, string>(_userMenus); }
         }
     }
 }

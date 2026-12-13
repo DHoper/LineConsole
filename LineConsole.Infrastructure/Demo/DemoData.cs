@@ -10,7 +10,7 @@ public static class DemoData
     public const string Password = "Demo1234";
     public const string DisplayName = "展示帳號";
 
-    public sealed record Area(int X, int Y, int Width, int Height, string Type, string? Text = null, string? Uri = null);
+    public sealed record Area(int X, int Y, int Width, int Height, string Type, string? Text = null, string? Uri = null, string? Data = null);
 
     /// <summary>排程：啟動後幾分鐘開始、持續幾分鐘</summary>
     public sealed record Schedule(int StartAfterMinutes, int DurationMinutes);
@@ -25,8 +25,28 @@ public static class DemoData
 
     /// <param name="SilentFollowers">綁定前就加好友、之後都沒互動的人：只有「匯入好友」才找得到（展示匯入功能）</param>
     /// <param name="Verified">認證帳號才能用好友名單 API；未認證的帳號匯入會失敗（展示失敗時的說明）</param>
+    /// <param name="Tags">展示標籤、自動貼標規則、分眾、分眾選單（只有咖啡館有）</param>
     public sealed record Account(string ChannelName, string ChannelId, string AccessToken, string ChannelSecret, Menu[] Menus, Audience Audience,
-        int SilentFollowers = 0, bool Verified = true);
+        int SilentFollowers = 0, bool Verified = true, bool Tags = false);
+
+    /// <summary>展示標籤：名稱、顏色</summary>
+    public static readonly (string Name, string Color)[] TagList =
+    [
+        ("常客", "green"), ("VIP", "amber"), ("對優惠有興趣", "red"), ("想訂位", "blue"), ("集點卡", "teal"), ("想邀請朋友", "purple"),
+    ];
+
+    /// <summary>自動貼標：關鍵字（訊息裡有這個字）→ 標籤。展示的好友訊息裡就有這些字，啟動後就會看到自動貼好的標籤</summary>
+    public static readonly (string Keyword, string Tag)[] KeywordRules = [("優惠", "對優惠有興趣"), ("訂位", "想訂位"), ("集點", "集點卡")];
+
+    /// <summary>自動貼標：點了「會員專區選單」的「邀請好友」（Postback）</summary>
+    public const string InvitePostback = "invite-friend";
+
+    /// <summary>手動貼標：常客幾位、其中 VIP 幾位（固定亂數種子）</summary>
+    public const int Regulars = 30, Vips = 8;
+
+    /// <summary>分眾選單：VIP 與常客看「會員專區選單」</summary>
+    public const string MemberSegment = "VIP 與常客";
+    public const string MemberMenu = "會員專區選單";
 
     public const string WorkspaceName = "LineConsole 示範店家";
 
@@ -58,9 +78,10 @@ public static class DemoData
             [
                 new(0, 0, 1250, H, "uri", Uri: "https://example.com/member"),
                 new(1250, 0, 1250, Half, "message", Text: "我的優惠券"),
-                new(1250, Half, 1250, Half, "message", Text: "邀請好友"),
+                new(1250, Half, 1250, Half, "postback", Data: InvitePostback),
             ]),
-        ], new Audience(ExistingFriends: 120, WeekdayFollows: 4, WeekendFollows: 9, DailyChurn: 0.012, CampaignDaysAgo: 9, Seed: 11), SilentFollowers: 18),
+        ], new Audience(ExistingFriends: 120, WeekdayFollows: 4, WeekendFollows: 9, DailyChurn: 0.012, CampaignDaysAgo: 9, Seed: 11), SilentFollowers: 18,
+            Tags: true),
         new("LineConsole 選物店", "2000000002", "demo-token-shop", "demo-secret-shop",
         [
             new("shop-main", "選物店主選單", "逛逛選物店", W, H, IsDefault: true,

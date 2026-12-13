@@ -5,6 +5,7 @@ using LineConsole.Application.Infrastructure.Interfaces;
 using LineConsole.Application.Jobs;
 using LineConsole.Application.LineOfficialAccounts.Interfaces;
 using LineConsole.Application.RichMenus.Interfaces;
+using LineConsole.Application.Tags;
 using LineConsole.Application.UserProfiles.Interfaces;
 using LineConsole.Application.Webhooks;
 using LineConsole.Application.Workspaces;
@@ -19,6 +20,7 @@ using LineConsole.Infrastructure.Identity;
 using LineConsole.Infrastructure.Jobs;
 using LineConsole.Infrastructure.Scheduling;
 using LineConsole.Infrastructure.Security;
+using LineConsole.Infrastructure.Tags;
 using LineConsole.Infrastructure.Webhooks;
 using LineConsole.Infrastructure.Workspaces;
 using Microsoft.AspNetCore.DataProtection;
@@ -121,6 +123,15 @@ public static class DependencyInjection
         services.AddScoped<IWorkspaceService>(sp => sp.GetRequiredService<WorkspaceService>());
         services.AddScoped<IWorkspaceProvisioning>(sp => sp.GetRequiredService<WorkspaceService>());
         services.AddScoped<IAuditLog, AuditLog>();
+
+        // 標籤、分眾、分眾圖文選單
+        services.AddScoped<ITagService, TagService>();
+        services.AddScoped<ISegmentService, SegmentService>();
+        services.AddScoped<ISegmentMenuService, SegmentMenuService>();
+        services.AddScoped<ISegmentMenuSync, SegmentMenuSync>();
+        services.AddScoped<IAutoTagger, AutoTagger>();
+        services.AddScoped<IRichMenuUsage, RichMenuUsage>();
+        services.AddScoped<IJobHandler, SegmentMenuSyncJob>();
 
         // 背景工作佇列（存在資料庫）
         services.AddSingleton<JobSignal>();

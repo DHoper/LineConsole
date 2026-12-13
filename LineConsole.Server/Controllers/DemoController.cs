@@ -19,9 +19,10 @@ public class DemoController : ControllerBase
         var simulator = HttpContext.RequestServices.GetService<DemoWebhookSimulator>();
         if (simulator is null)
             return NotFound(ApiResponse<ApiEmptyResult>.FailResponse("NOT_FOUND", "只有展示模式可以模擬 Webhook 事件"));
-        return ApiResponse<DemoWebhookResult>.SuccessResponse(await simulator.SimulateAsync(lineOfficialAccountId, input.Kind, ct));
+        return ApiResponse<DemoWebhookResult>.SuccessResponse(await simulator.SimulateAsync(lineOfficialAccountId, input.Kind, input.Value, ct));
     }
 }
 
-/// <param name="Kind">follow／unfollow／message／redelivery</param>
-public sealed record SimulateWebhookInput(string Kind);
+/// <param name="Kind">follow／unfollow／message／postback／redelivery</param>
+/// <param name="Value">message 的文字或 postback 的 data（選填，沒給就隨機）</param>
+public sealed record SimulateWebhookInput(string Kind, string? Value = null);

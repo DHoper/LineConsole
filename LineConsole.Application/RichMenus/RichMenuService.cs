@@ -21,15 +21,18 @@ public class RichMenuService : IRichMenuService
     private readonly ILineClient _lineClient;
     private readonly IOfficialAccountAccess _accountAccess;
     private readonly IRichMenuRepository _richMenuRepo;
+    private readonly IRichMenuUsage? _usage;
 
     public RichMenuService(
         ILineClient lineClient,
         IOfficialAccountAccess accountAccess,
-        IRichMenuRepository richMenuRepo)
+        IRichMenuRepository richMenuRepo,
+        IRichMenuUsage? usage = null)
     {
         _lineClient = lineClient;
         _accountAccess = accountAccess;
         _richMenuRepo = richMenuRepo;
+        _usage = usage;
     }
 
     public async Task<RichMenuIdResult> CreateRichMenuWithImageAsync(
@@ -154,6 +157,9 @@ public class RichMenuService : IRichMenuService
     {
         var token = await _accountAccess.GetAccessTokenAsync(lineOfficialAccountId, ct);
         var local = await _richMenuRepo.FindByLineIdAsync(lineOfficialAccountId, richMenuId, ct);
+
+        if (_usage is not null && await _usage.FindUsageAsync(lineOfficialAccountId, richMenuId, ct) is { } usedBy)
+            throw new AppException("RICHMENU_IN_USE", usedBy);
 
         try
         {

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using LineConsole.Infrastructure.Data.EfEntities;
 using LineConsole.Infrastructure.Data.EfEntities.Saas;
+using LineConsole.Infrastructure.Data.EfEntities.Tags;
 using LineConsole.Infrastructure.Identity;
 
 namespace LineConsole.Infrastructure.Data;
@@ -58,6 +59,12 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IDataPro
 
     /// <summary>ASP.NET Data Protection 的金鑰</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
+
+    public DbSet<FriendTagEntity> FriendTags { get; set; } = null!;
+    public DbSet<FriendTagLinkEntity> FriendTagLinks { get; set; } = null!;
+    public DbSet<TagRuleEntity> TagRules { get; set; } = null!;
+    public DbSet<SegmentEntity> Segments { get; set; } = null!;
+    public DbSet<SegmentMenuRuleEntity> SegmentMenuRules { get; set; } = null!;
 
     /// <summary>
     /// 所有時間一律用 UTC 存取。PostgreSQL 的 timestamptz 只收 UTC，傳入沒標時區（Unspecified）或本地時間的值會直接報錯；
@@ -117,6 +124,27 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IDataPro
             .HasIndex(x => new { x.Status, x.OccurredAt });
         builder.Entity<LineWebhookEventEntity>()
             .HasIndex(x => new { x.AccountId, x.OccurredAt });
+
+        // ---------- 標籤、分眾 ----------
+        builder.Entity<FriendTagEntity>().HasIndex(x => new { x.AccountId, x.Name }).IsUnique();
+        builder.Entity<FriendTagLinkEntity>().HasKey(x => new { x.FriendId, x.TagId });
+        builder.Entity<FriendTagLinkEntity>().HasIndex(x => x.TagId);   // 「有這個標籤的人」
+        builder.Entity<FriendTagLinkEntity>().HasOne(x => x.Friend).WithMany().HasForeignKey(x => x.FriendId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<FriendTagLinkEntity>().HasOne(x => x.Tag).WithMany().HasForeignKey(x => x.TagId).OnDelete(DeleteBehavior.Cascade);
+
+        builder.Entity<TagRuleEntity>().Property(x => x.Trigger).HasConversion<string>();
+        builder.Entity<TagRuleEntity>().Property(x => x.Match).HasConversion<string>();
+        builder.Entity<TagRuleEntity>().HasIndex(x => new { x.AccountId, x.Trigger });
+        builder.Entity<TagRuleEntity>().HasOne(x => x.Tag).WithMany().HasForeignKey(x => x.TagId).OnDelete(DeleteBehavior.Cascade);
+
+        builder.Entity<SegmentEntity>().HasIndex(x => x.AccountId);
+        builder.Entity<SegmentMenuRuleEntity>().HasIndex(x => new { x.AccountId, x.SegmentId }).IsUnique();
+        builder.Entity<SegmentMenuRuleEntity>().HasOne(x => x.Segment).WithMany().HasForeignKey(x => x.SegmentId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<SegmentMenuRuleEntity>().HasOne(x => x.RichMenu).WithMany().HasForeignKey(x => x.RichMenuId).OnDelete(DeleteBehavior.Cascade);
+
+        // 好友目前綁的分眾選單：選單刪掉就清空（LINE 那邊也會自動解除）
+        builder.Entity<LineFriendEntity>().HasOne<RichMenuEntity>().WithMany().HasForeignKey(x => x.RichMenuId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<LineFriendEntity>().HasIndex(x => new { x.AccountId, x.RichMenuId });
     }
 }
 

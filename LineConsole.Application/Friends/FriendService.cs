@@ -8,8 +8,10 @@ namespace LineConsole.Application.Friends;
 /// <summary>統計「每天」用的時區（預設 Asia/Taipei）：台灣的 11/25 跟 UTC 的 11/25 不是同一段時間</summary>
 public sealed record ReportingTimeZone(TimeZoneInfo Zone);
 
+public sealed record TagChip(Guid Id, string Name, string Color);
+
 public sealed record FriendItem(Guid Id, string LineUserId, string? DisplayName, string? PictureUrl, string Status,
-    DateTime FollowedAt, DateTime? BlockedAt, DateTime? LastMessageAt);
+    DateTime FollowedAt, DateTime? BlockedAt, DateTime? LastMessageAt, List<TagChip> Tags);
 
 public sealed record PagedResult<T>(List<T> Items, int Total, int Page, int PageSize);
 
@@ -32,7 +34,7 @@ public sealed record DashboardResult
 
 public interface IFriendService
 {
-    Task<PagedResult<FriendItem>> ListAsync(Guid lineOfficialAccountId, string? status, string? keyword, int page, int pageSize, CancellationToken ct = default);
+    Task<PagedResult<FriendItem>> ListAsync(Guid lineOfficialAccountId, string? status, string? keyword, Guid? tagId, int page, int pageSize, CancellationToken ct = default);
     Task<DashboardResult> GetDashboardAsync(Guid lineOfficialAccountId, CancellationToken ct = default);
 }
 
@@ -60,16 +62,17 @@ public class FriendService : IFriendService
         _zone = zone.Zone;
     }
 
-    public async Task<PagedResult<FriendItem>> ListAsync(Guid lineOfficialAccountId, string? status, string? keyword, int page, int pageSize, CancellationToken ct = default)
+    public async Task<PagedResult<FriendItem>> ListAsync(Guid lineOfficialAccountId, string? status, string? keyword, Guid? tagId, int page, int pageSize, CancellationToken ct = default)
     {
         await _access.EnsureOwnerAsync(lineOfficialAccountId, ct);
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
         LineFriendStatus? filter = Enum.TryParse<LineFriendStatus>(status, ignoreCase: true, out var s) && Enum.IsDefined(s) ? s : null;
 
-        var (items, total) = await _friends.SearchAsync(lineOfficialAccountId, filter, keyword?.Trim(), (page - 1) * pageSize, pageSize, ct);
+        var (items, total) = await _friends.SearchAsync(lineOfficialAccountId, filter, keyword?.Trim(), tagId, (page - 1) * pageSize, pageSize, ct);
+        var tags = await _friends.GetTagsAsync(items.Select(f => f.Id).ToList(), ct);
         return new PagedResult<FriendItem>(items.Select(f => new FriendItem(f.Id, f.LineUserId, f.DisplayName, f.PictureUrl, f.Status.ToString(),
-            f.FollowedAt, f.BlockedAt, f.LastMessageAt)).ToList(), total, page, pageSize);
+            f.FollowedAt, f.BlockedAt, f.LastMessageAt, tags.GetValueOrDefault(f.Id) ?? [])).ToList(), total, page, pageSize);
     }
 
     /// <summary>

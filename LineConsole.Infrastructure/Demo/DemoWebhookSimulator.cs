@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using LineConsole.Application.Common.Models;
 using LineConsole.Application.Friends;
 using LineConsole.Application.LineOfficialAccounts.Interfaces;
+using LineConsole.Application.RichMenus.Interfaces;
 using LineConsole.Application.Webhooks;
 using LineConsole.Domain.Entities;
 
@@ -27,7 +28,7 @@ public sealed class DemoWebhookLog
 /// </summary>
 public sealed class DemoWebhookSimulator
 {
-    public static readonly string[] Kinds = ["follow", "unfollow", "message", "redelivery"];
+    public static readonly string[] Kinds = ["follow", "unfollow", "message", "postback", "redelivery"];
 
     private static readonly string[] Messages = ["請問今天有營業嗎？", "我想訂位", "集點卡怎麼用？", "優惠券在哪裡看", "謝謝！", "可以外送嗎？"];
 
@@ -37,10 +38,12 @@ public sealed class DemoWebhookSimulator
     private readonly IOfficialAccountAccess _access;
     private readonly TimeProvider _time;
     private readonly DemoWebhookLog _log;
+    private readonly IRichMenuRepository? _menus;
 
     public DemoWebhookSimulator(ILineOfficialAccountRepository accounts, ILineWebhookService webhook, IFriendRepository friends,
-        IOfficialAccountAccess access, TimeProvider time, DemoWebhookLog log)
+        IOfficialAccountAccess access, TimeProvider time, DemoWebhookLog log, IRichMenuRepository? menus = null)
     {
+        _menus = menus;
         _accounts = accounts;
         _webhook = webhook;
         _friends = friends;
@@ -49,8 +52,11 @@ public sealed class DemoWebhookSimulator
         _log = log;
     }
 
-    /// <summary>畫面上的「模擬事件」按鈕：新好友加入、好友封鎖、好友傳訊息、LINE 重送上一個事件</summary>
-    public async Task<DemoWebhookResult> SimulateAsync(Guid accountId, string kind, CancellationToken ct = default)
+    /// <summary>
+    /// 畫面上的「模擬事件」按鈕：新好友加入、好友封鎖、好友傳訊息、好友點了選單的 Postback 區塊、LINE 重送上一個事件。
+    /// <paramref name="value"/>：訊息的文字（試關鍵字貼標）或 postback data；沒給就隨機挑。
+    /// </summary>
+    public async Task<DemoWebhookResult> SimulateAsync(Guid accountId, string kind, string? value = null, CancellationToken ct = default)
     {
         await _access.EnsureOwnerAsync(accountId, ct);
         var now = _time.GetUtcNow().UtcDateTime;
@@ -66,7 +72,13 @@ public sealed class DemoWebhookSimulator
                 e = Event("unfollow", await PickFollowingAsync(accountId, rng, ct), now, rng);
                 break;
             case "message":
-                e = Event("message", await PickFollowingAsync(accountId, rng, ct), now, rng, text: Messages[rng.Next(Messages.Length)]);
+                var text = string.IsNullOrWhiteSpace(value) ? Messages[rng.Next(Messages.Length)] : value.Trim();
+                if (text.Length > 500) text = text[..500];
+                e = Event("message", await PickFollowingAsync(accountId, rng, ct), now, rng, text: text);
+                break;
+            case "postback":
+                var data = string.IsNullOrWhiteSpace(value) ? await PickPostbackAsync(accountId, rng, ct) : value.Trim();
+                e = Event("postback", await PickFollowingAsync(accountId, rng, ct), now, rng, postbackData: data);
                 break;
             case "redelivery":
                 e = _log.Last(accountId) ?? throw new AppException("DEMO_NOTHING_TO_REDELIVER", "請先模擬一個事件，才有東西可以重送");
@@ -162,17 +174,28 @@ public sealed class DemoWebhookSimulator
             await SendAsync(accountId, chunk, ct);
     }
 
+    private async Task<string> PickPostbackAsync(Guid accountId, Random rng, CancellationToken ct)
+    {
+        var options = _menus is null ? [] : (await _menus.GetAllByAccountAsync(accountId, ct))
+            .SelectMany(m => m.Areas).Where(a => a.ActionType == "postback" && !string.IsNullOrEmpty(a.ActionData))
+            .Select(a => a.ActionData!).Distinct().ToList();
+        if (options.Count == 0)
+            throw new AppException("DEMO_NO_POSTBACK", "這個帳號的圖文選單沒有設成 Postback 的區塊，請先在圖文選單加一個");
+        return options[rng.Next(options.Count)];
+    }
+
     private async Task<string> PickFollowingAsync(Guid accountId, Random rng, CancellationToken ct)
     {
         var (count, _) = await _friends.CountAsync(accountId, ct);
         if (count == 0)
             throw new AppException("DEMO_NO_FRIENDS", "目前沒有好友，請先模擬「新好友加入」");
-        var (items, _) = await _friends.SearchAsync(accountId, LineFriendStatus.Following, null, rng.Next(count), 1, ct);
+        var (items, _) = await _friends.SearchAsync(accountId, LineFriendStatus.Following, null, null, rng.Next(count), 1, ct);
         return items[0].LineUserId;
     }
 
     /// <summary>跟 LINE Messaging API 一樣格式的事件</summary>
-    public static JsonObject Event(string type, string userId, DateTime occurredAtUtc, Random rng, string? text = null, bool unblocked = false)
+    public static JsonObject Event(string type, string userId, DateTime occurredAtUtc, Random rng, string? text = null, bool unblocked = false,
+        string? postbackData = null)
     {
         var e = new JsonObject
         {
@@ -192,6 +215,11 @@ public sealed class DemoWebhookSimulator
         {
             e["replyToken"] = Hex(rng, 32);
             e["message"] = new JsonObject { ["id"] = rng.NextInt64(10_000_000_000_000, 99_999_999_999_999).ToString(), ["type"] = "text", ["text"] = text ?? "" };
+        }
+        else if (type == "postback")
+        {
+            e["replyToken"] = Hex(rng, 32);
+            e["postback"] = new JsonObject { ["data"] = postbackData ?? "" };
         }
         return e;
     }

@@ -18,10 +18,12 @@ public class FriendsController : ControllerBase
 
     /// <param name="status">following／blocked，不填就是全部</param>
     /// <param name="keyword">用顯示名稱搜尋</param>
+    /// <param name="tagId">只看有這個標籤的好友</param>
     [HttpGet("friends")]
     public async Task<ApiResponse<PagedResult<FriendItem>>> ListAsync([FromRoute] Guid lineOfficialAccountId,
-        [FromQuery] string? status, [FromQuery] string? keyword, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default) =>
-        ApiResponse<PagedResult<FriendItem>>.SuccessResponse(await _friends.ListAsync(lineOfficialAccountId, status, keyword, page, pageSize, ct));
+        [FromQuery] string? status, [FromQuery] string? keyword, [FromQuery] Guid? tagId, [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
+        CancellationToken ct = default) =>
+        ApiResponse<PagedResult<FriendItem>>.SuccessResponse(await _friends.ListAsync(lineOfficialAccountId, status, keyword, tagId, page, pageSize, ct));
 
     [HttpGet("dashboard")]
     public async Task<ApiResponse<DashboardResult>> DashboardAsync([FromRoute] Guid lineOfficialAccountId, CancellationToken ct) =>

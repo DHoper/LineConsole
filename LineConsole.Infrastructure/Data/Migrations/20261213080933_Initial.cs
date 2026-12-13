@@ -110,24 +110,18 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "line_friends",
+                name: "friend_tags",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
                     account_id = table.Column<Guid>(type: "uuid", nullable: false),
-                    line_user_id = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    display_name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
-                    picture_url = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
-                    status = table.Column<int>(type: "integer", nullable: false),
-                    followed_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
-                    blocked_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
-                    last_message_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
-                    last_status_event_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    name = table.Column<string>(type: "character varying(30)", maxLength: 30, nullable: false),
+                    color = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
                     created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_line_friends", x => x.id);
+                    table.PrimaryKey("PK_friend_tags", x => x.id);
                 });
 
             migrationBuilder.CreateTable(
@@ -170,6 +164,22 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_line_webhook_events", x => x.id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "segments",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    account_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    name = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false),
+                    conditions = table.Column<string>(type: "character varying(4000)", maxLength: 4000, nullable: false),
+                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    updated_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_segments", x => x.id);
                 });
 
             migrationBuilder.CreateTable(
@@ -310,6 +320,58 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "tag_rules",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    account_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    tag_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    trigger = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    value = table.Column<string>(type: "character varying(300)", maxLength: 300, nullable: true),
+                    match = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    enabled = table.Column<bool>(type: "boolean", nullable: false),
+                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_tag_rules", x => x.id);
+                    table.ForeignKey(
+                        name: "FK_tag_rules_friend_tags_tag_id",
+                        column: x => x.tag_id,
+                        principalTable: "friend_tags",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "line_friends",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    account_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    line_user_id = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    display_name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                    picture_url = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
+                    status = table.Column<int>(type: "integer", nullable: false),
+                    followed_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    blocked_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    last_message_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    last_status_event_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    rich_menu_id = table.Column<Guid>(type: "uuid", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_line_friends", x => x.id);
+                    table.ForeignKey(
+                        name: "FK_line_friends_line_rich_menus_rich_menu_id",
+                        column: x => x.rich_menu_id,
+                        principalTable: "line_rich_menus",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.SetNull);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "line_rich_menu_areas",
                 columns: table => new
                 {
@@ -360,6 +422,34 @@ namespace LineConsole.Infrastructure.Data.Migrations
                         name: "FK_line_rich_menu_schedules_line_rich_menus_rich_menu_id",
                         column: x => x.rich_menu_id,
                         principalTable: "line_rich_menus",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "segment_menu_rules",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    account_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    segment_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    rich_menu_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    priority = table.Column<int>(type: "integer", nullable: false),
+                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_segment_menu_rules", x => x.id);
+                    table.ForeignKey(
+                        name: "FK_segment_menu_rules_line_rich_menus_rich_menu_id",
+                        column: x => x.rich_menu_id,
+                        principalTable: "line_rich_menus",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_segment_menu_rules_segments_segment_id",
+                        column: x => x.segment_id,
+                        principalTable: "segments",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Cascade);
                 });
@@ -452,6 +542,32 @@ namespace LineConsole.Infrastructure.Data.Migrations
                         onDelete: ReferentialAction.Cascade);
                 });
 
+            migrationBuilder.CreateTable(
+                name: "friend_tag_links",
+                columns: table => new
+                {
+                    friend_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    tag_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    source = table.Column<string>(type: "character varying(10)", maxLength: 10, nullable: false),
+                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_friend_tag_links", x => new { x.friend_id, x.tag_id });
+                    table.ForeignKey(
+                        name: "FK_friend_tag_links_friend_tags_tag_id",
+                        column: x => x.tag_id,
+                        principalTable: "friend_tags",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_friend_tag_links_line_friends_friend_id",
+                        column: x => x.friend_id,
+                        principalTable: "line_friends",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
             migrationBuilder.CreateIndex(
                 name: "IX_AspNetRoleClaims_RoleId",
                 table: "AspNetRoleClaims",
@@ -505,10 +621,31 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 columns: new[] { "status", "run_after" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_friend_tag_links_tag_id",
+                table: "friend_tag_links",
+                column: "tag_id");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_friend_tags_account_id_name",
+                table: "friend_tags",
+                columns: new[] { "account_id", "name" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_line_friends_account_id_line_user_id",
                 table: "line_friends",
                 columns: new[] { "account_id", "line_user_id" },
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_line_friends_account_id_rich_menu_id",
+                table: "line_friends",
+                columns: new[] { "account_id", "rich_menu_id" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_line_friends_rich_menu_id",
+                table: "line_friends",
+                column: "rich_menu_id");
 
             migrationBuilder.CreateIndex(
                 name: "IX_line_official_accounts_channel_id",
@@ -568,6 +705,37 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 columns: new[] { "status", "occurred_at" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_segment_menu_rules_account_id_segment_id",
+                table: "segment_menu_rules",
+                columns: new[] { "account_id", "segment_id" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_segment_menu_rules_rich_menu_id",
+                table: "segment_menu_rules",
+                column: "rich_menu_id");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_segment_menu_rules_segment_id",
+                table: "segment_menu_rules",
+                column: "segment_id");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_segments_account_id",
+                table: "segments",
+                column: "account_id");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_tag_rules_account_id_trigger",
+                table: "tag_rules",
+                columns: new[] { "account_id", "trigger" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_tag_rules_tag_id",
+                table: "tag_rules",
+                column: "tag_id");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_workspace_invitations_token_hash",
                 table: "workspace_invitations",
                 column: "token_hash",
@@ -618,7 +786,7 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 name: "DataProtectionKeys");
 
             migrationBuilder.DropTable(
-                name: "line_friends");
+                name: "friend_tag_links");
 
             migrationBuilder.DropTable(
                 name: "line_official_accounts");
@@ -633,6 +801,12 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 name: "line_webhook_events");
 
             migrationBuilder.DropTable(
+                name: "segment_menu_rules");
+
+            migrationBuilder.DropTable(
+                name: "tag_rules");
+
+            migrationBuilder.DropTable(
                 name: "workspace_invitations");
 
             migrationBuilder.DropTable(
@@ -645,13 +819,22 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 name: "AspNetUsers");
 
             migrationBuilder.DropTable(
-                name: "line_rich_menus");
+                name: "line_friends");
+
+            migrationBuilder.DropTable(
+                name: "segments");
+
+            migrationBuilder.DropTable(
+                name: "friend_tags");
 
             migrationBuilder.DropTable(
                 name: "user_profiles");
 
             migrationBuilder.DropTable(
                 name: "workspaces");
+
+            migrationBuilder.DropTable(
+                name: "line_rich_menus");
         }
     }
 }

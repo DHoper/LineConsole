@@ -111,6 +111,13 @@ public class LineOfficialAccountRepository : ILineOfficialAccountRepository
 
     public async Task DeleteAsync(Guid lineOfficialAccountId, CancellationToken ct = default)
     {
+        // 標籤、分眾（直接刪，不用先載入）
+        await _db.SegmentMenuRules.Where(r => r.AccountId == lineOfficialAccountId).ExecuteDeleteAsync(ct);
+        await _db.Segments.Where(s => s.AccountId == lineOfficialAccountId).ExecuteDeleteAsync(ct);
+        await _db.TagRules.Where(r => r.AccountId == lineOfficialAccountId).ExecuteDeleteAsync(ct);
+        await _db.FriendTagLinks.Where(l => _db.FriendTags.Any(t => t.Id == l.TagId && t.AccountId == lineOfficialAccountId)).ExecuteDeleteAsync(ct);
+        await _db.FriendTags.Where(t => t.AccountId == lineOfficialAccountId).ExecuteDeleteAsync(ct);
+
         var menuIds = await _db.RichMenus
             .Where(m => m.LineOfficialAccountId == lineOfficialAccountId)
             .Select(m => m.Id)

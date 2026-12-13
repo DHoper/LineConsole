@@ -10,12 +10,14 @@ using LineConsole.Application.LineOfficialAccounts.Models;
 using LineConsole.Application.RichMenus;
 using LineConsole.Application.RichMenus.Interfaces;
 using LineConsole.Application.RichMenus.Models;
+using LineConsole.Application.Tags;
 using LineConsole.Application.Webhooks;
 using LineConsole.Application.Workspaces;
 using LineConsole.Domain.Entities;
 using LineConsole.Infrastructure.Data;
 using LineConsole.Infrastructure.Demo.FakeLine;
 using LineConsole.Infrastructure.Identity;
+using LineConsole.Infrastructure.Tags;
 using LineConsole.Infrastructure.Workspaces;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -70,6 +72,10 @@ public static class DemoSeeder
         var simulator = new DemoWebhookSimulator(accountRepo, services.GetRequiredService<ILineWebhookService>(), services.GetRequiredService<IFriendRepository>(),
             access, time, services.GetRequiredService<DemoWebhookLog>());
         var zone = services.GetRequiredService<ReportingTimeZone>().Zone;
+        var tags = ActivatorUtilities.CreateInstance<TagService>(services, (IOfficialAccountAccess)access, (IAuditLog)audit);
+        var segments = ActivatorUtilities.CreateInstance<SegmentService>(services, (IOfficialAccountAccess)access, (IAuditLog)audit);
+        var segmentMenus = ActivatorUtilities.CreateInstance<SegmentMenuService>(services, (IOfficialAccountAccess)access, (IAuditLog)audit);
+        var tagIds = new Dictionary<Guid, Dictionary<string, Guid>>();
 
         var created = new List<(Guid Id, DemoData.Account Demo)>();
         foreach (var demo in DemoData.Accounts)
@@ -103,6 +109,10 @@ public static class DemoSeeder
                 }
             }
 
+            // 標籤和自動貼標規則要在好友歷史之前建好：歷史訊息裡有關鍵字，處理時就會自動貼上標籤
+            if (demo.Tags)
+                tagIds[account.Id] = await SeedTagsAsync(tags, account.Id, ct);
+
             await simulator.SeedHistoryAsync(account.Id, demo.Audience, zone, ct);
         }
 
@@ -122,12 +132,63 @@ public static class DemoSeeder
             var silent = Enumerable.Range(1, demo.SilentFollowers).Select(i => $"U{demo.ChannelId}{i:D22}");
             store[demo.AccessToken].AddFollowers(following.Concat(silent));
         }
+
+        // 手動標籤、點選單貼標、分眾、分眾選單（套用分眾選單是背景工作，跟匯入好友一起在下面跑）
+        foreach (var (id, ids) in tagIds)
+            await SeedSegmentsAsync(id, ids, tags, segments, segmentMenus, simulator, processor, db, time, ct);
+
         var runner = services.GetRequiredService<IJobRunner>();
         while (await runner.RunDueAsync(10, ct) > 0)
         {
         }
 
         await team.InviteAsync(new InviteMemberInput { Email = DemoData.InvitedStaffEmail, Role = WorkspaceRole.Member }, ct);
+    }
+
+    private static async Task<Dictionary<string, Guid>> SeedTagsAsync(TagService tags, Guid accountId, CancellationToken ct)
+    {
+        var ids = new Dictionary<string, Guid>();
+        foreach (var (name, color) in DemoData.TagList)
+            ids[name] = (await tags.CreateAsync(accountId, new SaveTagInput(name, color), ct)).Id;
+        foreach (var (keyword, tag) in DemoData.KeywordRules)
+            await tags.CreateRuleAsync(accountId, new SaveTagRuleInput(ids[tag], AutoTagTrigger.Keyword, keyword, KeywordMatch.Contains), ct);
+        await tags.CreateRuleAsync(accountId, new SaveTagRuleInput(ids["想邀請朋友"], AutoTagTrigger.Postback, DemoData.InvitePostback), ct);
+        return ids;
+    }
+
+    private static async Task SeedSegmentsAsync(Guid accountId, Dictionary<string, Guid> tagIds, TagService tags, SegmentService segments,
+        SegmentMenuService segmentMenus, DemoWebhookSimulator simulator, IWebhookEventProcessor processor, ApplicationDbContext db, TimeProvider time,
+        CancellationToken ct)
+    {
+        var rng = new Random(7);
+        var following = await db.LineFriends.AsNoTracking()
+            .Where(f => f.AccountId == accountId && f.Status == LineFriendStatus.Following)
+            .OrderBy(f => f.LineUserId).Select(f => new { f.Id, f.LineUserId }).ToListAsync(ct);
+        var shuffled = following.OrderBy(_ => rng.Next()).ToList();
+
+        // 店員手動標的常客、VIP
+        var regulars = shuffled.Take(DemoData.Regulars).Select(f => f.Id).ToList();
+        await tags.ChangeFriendTagsAsync(accountId, new ChangeFriendTagsInput(regulars, [tagIds["常客"]], null), ct);
+        await tags.ChangeFriendTagsAsync(accountId, new ChangeFriendTagsInput(regulars.Take(DemoData.Vips).ToList(), [tagIds["VIP"]], null), ct);
+
+        // 幾位好友點了會員選單的「邀請好友」（Postback）→ 規則自動貼「想邀請朋友」
+        var now = time.GetUtcNow().UtcDateTime;
+        var clicks = shuffled.Skip(DemoData.Regulars).Take(6)
+            .Select((f, i) => DemoWebhookSimulator.Event("postback", f.LineUserId, now.AddMinutes(-90 + i * 7), rng, postbackData: DemoData.InvitePostback))
+            .ToList();
+        await simulator.SendAsync(accountId, clicks, ct);
+        while (await processor.ProcessPendingAsync(500, ct) > 0)
+        {
+        }
+
+        var members = await segments.CreateAsync(accountId, new SaveSegmentInput(DemoData.MemberSegment,
+            new SegmentConditions { AnyOf = [tagIds["VIP"], tagIds["常客"]] }), ct);
+        await segments.CreateAsync(accountId, new SaveSegmentInput("對優惠有興趣、還不是常客",
+            new SegmentConditions { AllOf = [tagIds["對優惠有興趣"]], NoneOf = [tagIds["常客"]] }), ct);
+        await segments.CreateAsync(accountId, new SaveSegmentInput("最近 7 天加入", new SegmentConditions { FollowedWithinDays = 7 }), ct);
+
+        var memberMenu = await db.RichMenus.AsNoTracking().FirstAsync(m => m.LineOfficialAccountId == accountId && m.Name == DemoData.MemberMenu, ct);
+        await segmentMenus.CreateRuleAsync(accountId, new SaveSegmentMenuRuleInput(members.Id, memberMenu.LineRichMenuId), ct);
     }
 
     private static RichMenuDTO ToDto(DemoData.Menu m) => new()
@@ -139,7 +200,7 @@ public static class DemoSeeder
         Areas = m.Areas.Select(a => new MenuArea
         {
             Bounds = new MenuBounds { X = a.X, Y = a.Y, Width = a.Width, Height = a.Height },
-            Action = new MenuAction { Type = a.Type, Text = a.Text, Uri = a.Uri }
+            Action = new MenuAction { Type = a.Type, Text = a.Text, Uri = a.Uri, Data = a.Data }
         }).ToList()
     };
 

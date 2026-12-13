@@ -84,6 +84,39 @@ public sealed class DemoModeTests : IClassFixture<DemoModeTests.DemoApp>
     }
 
     [Fact]
+    public async Task 展示資料有標籤_自動貼標_分眾和分眾選單()
+    {
+        var token = (await LoginAsync("demo@lineconsole.dev", "Demo1234")).GetProperty("token").GetString()!;
+        var cafe = (await AccountsAsync(token)).First(a => a.GetProperty("channelName").GetString() == "LineConsole 咖啡館").GetProperty("id").GetString();
+
+        async Task<JsonElement> Data(string url)
+        {
+            var res = await _client.SendAsync(Get(url, token), Ct);
+            res.EnsureSuccessStatusCode();
+            return (await res.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("data");
+        }
+
+        var tags = (await Data($"/api/accounts/{cafe}/tags")).EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!, t => t);
+        Assert.Equal(6, tags.Count);
+        Assert.True(tags["對優惠有興趣"].GetProperty("friendCount").GetInt32() > 0);   // 歷史訊息裡有「優惠」，規則自動貼的
+        Assert.True(tags["想邀請朋友"].GetProperty("friendCount").GetInt32() > 0);     // 點了會員選單的 Postback 區塊
+        Assert.Equal(4, (await Data($"/api/accounts/{cafe}/tag-rules")).GetArrayLength());
+
+        var segments = (await Data($"/api/accounts/{cafe}/segments")).EnumerateArray().ToList();
+        Assert.Equal(3, segments.Count);
+        var members = segments.First(s => s.GetProperty("name").GetString() == "VIP 與常客");
+        Assert.True(members.GetProperty("usedByMenuRule").GetBoolean());
+
+        // 分眾選單套用完成：VIP 與常客都綁上會員專區選單
+        var menus = await Data($"/api/accounts/{cafe}/segment-menus");
+        Assert.Equal("succeeded", menus.GetProperty("lastSync").GetProperty("status").GetString());
+        var rule = menus.GetProperty("rules")[0];
+        Assert.Equal("會員專區選單", rule.GetProperty("richMenuName").GetString());
+        Assert.True(rule.GetProperty("applied").GetInt32() > 0);
+        Assert.Equal(members.GetProperty("count").GetInt32(), rule.GetProperty("applied").GetInt32());
+    }
+
+    [Fact]
     public async Task 新註冊的使用者_拿不到展示帳號的官方帳號()
     {
         var demo = await LoginAsync("demo@lineconsole.dev", "Demo1234");

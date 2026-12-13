@@ -194,6 +194,25 @@ public sealed partial class FakeLineClient : ILineClient
             return Ok(result);
         }
 
+        // 個別好友的選單：一次最多 500 人；LINE 回 202（非同步處理）
+        if (path is "/v2/bot/richmenu/bulk/link" or "/v2/bot/richmenu/bulk/unlink" && method == HttpMethod.Post)
+        {
+            var json = ToJsonObject(body);
+            var users = json["userIds"]?.AsArray().Select(x => (string?)x ?? "").ToList() ?? [];
+            if (users.Count is 0 or > 500)
+                throw BadRequest("userIds must contain 1 to 500 items");
+            if (path.EndsWith("/link", StringComparison.Ordinal))
+            {
+                if (!channel.LinkUsers((string?)json["richMenuId"] ?? "", users))
+                    throw BadRequest("richmenu not found");
+            }
+            else
+            {
+                channel.UnlinkUsers(users);
+            }
+            return new LineHttpResponse(202, "{}");
+        }
+
         if (method == HttpMethod.Get)
         {
             var node = await GetJsonAsync<JsonNode>(endpoint, accessToken, useDataDomain, ct);

@@ -9,6 +9,12 @@ public interface IJobQueue
     Task<Guid> EnqueueAsync(string type, object payload, Guid? workspaceId = null, Guid? accountId = null,
         DateTime? runAfter = null, int maxAttempts = 5, CancellationToken ct = default);
 
+    /// <summary>
+    /// 同一個帳號同一種工作已經在排隊（還沒開始）就不再排，回傳排隊中那一筆。
+    /// 用在「資料變了要重算」：短時間改很多次，只會多做一次。正在跑的不算，所以跑到一半又改也會再排一次。
+    /// </summary>
+    Task<Guid> EnqueueOnceAsync(string type, Guid accountId, object payload, int maxAttempts = 5, CancellationToken ct = default);
+
     Task<JobView?> GetAsync(Guid jobId, CancellationToken ct = default);
 
     /// <summary>某個帳號某種工作最新的一筆（前端顯示「上次匯入」）</summary>
