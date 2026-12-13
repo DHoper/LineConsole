@@ -1,75 +1,104 @@
+import { Button, Card, Empty, Popconfirm, Tag, Tooltip, Typography } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
 import { CalendarClock } from 'lucide-react';
-import { toast } from 'sonner';
 
-import { Button } from '@/components/ui/button';
-import { cn } from '@/libs/ui/utils';
+import ResponsiveTable from '@/components/ResponsiveTable';
+import { toast } from '@/libs/ui/toast';
 
 import { useCancelSchedule } from '../api/useRichMenuMutation';
 import type { RichMenuSchedule } from '../types';
 import { formatTime, STATUS_LABEL } from '../utils/schedule';
 
-const STATUS_STYLE: Record<RichMenuSchedule['status'], string> = {
-    Pending: 'bg-blue-50 text-blue-700 border-blue-200',
-    Active: 'bg-green-50 text-green-700 border-green-200',
-    Completed: 'bg-gray-50 text-gray-600 border-gray-200',
-    Cancelled: 'bg-gray-50 text-gray-400 border-gray-200',
-    Failed: 'bg-red-50 text-red-700 border-red-200',
-    Skipped: 'bg-amber-50 text-amber-700 border-amber-200',
+const STATUS_COLOR: Record<RichMenuSchedule['status'], string> = {
+    Pending: 'processing',
+    Active: 'green',
+    Completed: 'default',
+    Cancelled: 'default',
+    Failed: 'red',
+    Skipped: 'orange',
 };
 
 /** 排程清單：背景服務會改變狀態，所以每 10 秒重抓一次 */
 export default function SchedulesPanel({ accountId, schedules }: { accountId: string; schedules: RichMenuSchedule[] }) {
     const cancel = useCancelSchedule(accountId);
 
-    return (
-        <section className="space-y-3">
-            <h2 className="text-lg font-semibold flex items-center gap-2">
-                <CalendarClock className="w-5 h-5" />
-                排程
-            </h2>
-            {schedules.length === 0 ? (
-                <p className="text-sm text-muted-foreground border rounded bg-white p-4">
-                    還沒有排程。在選單卡片的「⋮」選「設定排程」，可以讓選單在指定時段自動上線、結束後自動還原。
-                </p>
-            ) : (
-                <div className="border rounded-lg bg-white overflow-hidden">
-                    <table className="w-full text-sm">
-                        <thead className="bg-muted/50 text-left text-muted-foreground">
-                            <tr>
-                                <th className="px-4 py-2 font-medium">選單</th>
-                                <th className="px-4 py-2 font-medium">時段</th>
-                                <th className="px-4 py-2 font-medium">狀態</th>
-                                <th className="px-4 py-2" />
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {schedules.map((s) => (
-                                <tr key={s.id} className="border-t">
-                                    <td className="px-4 py-2">{s.richMenuName}</td>
-                                    <td className="px-4 py-2 tabular-nums">
-                                        {formatTime(s.startTime)} ～ {formatTime(s.endTime)}
-                                    </td>
-                                    <td className="px-4 py-2">
-                                        <span title={s.lastError ?? undefined}
-                                            className={cn('inline-block rounded border px-2 py-0.5 text-xs', STATUS_STYLE[s.status])}>
-                                            {STATUS_LABEL[s.status]}
-                                        </span>
-                                        {s.lastError && <p className="text-xs text-muted-foreground mt-1">{s.lastError}</p>}
-                                    </td>
-                                    <td className="px-4 py-2 text-right">
-                                        {s.status === 'Pending' && (
-                                            <Button size="sm" variant="ghost" disabled={cancel.isPending}
-                                                onClick={() => cancel.mutate(s.id, { onSuccess: () => toast.success('排程已取消') })}>
-                                                取消
-                                            </Button>
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+    const statusOf = (s: RichMenuSchedule) => (
+        <div>
+            <Tooltip title={s.lastError ?? undefined}>
+                <Tag color={STATUS_COLOR[s.status]}>{STATUS_LABEL[s.status]}</Tag>
+            </Tooltip>
+            {s.lastError && (
+                <Typography.Text type="secondary" className="block text-xs mt-1">
+                    {s.lastError}
+                </Typography.Text>
             )}
-        </section>
+        </div>
+    );
+
+    const cancelButton = (s: RichMenuSchedule) =>
+        s.status === 'Pending' ? (
+            <Popconfirm
+                title="取消這個排程？"
+                description="取消後時間到也不會切換選單。"
+                okText="取消排程"
+                cancelText="保留"
+                okButtonProps={{ danger: true }}
+                onConfirm={() => cancel.mutate(s.id, { onSuccess: () => toast.success('排程已取消') })}
+            >
+                <Button size="small" type="text" danger disabled={cancel.isPending}>
+                    取消
+                </Button>
+            </Popconfirm>
+        ) : null;
+
+    const timeOf = (s: RichMenuSchedule) => (
+        <span className="tabular-nums">
+            {formatTime(s.startTime)} ～ {formatTime(s.endTime)}
+        </span>
+    );
+
+    const columns: ColumnsType<RichMenuSchedule> = [
+        { title: '選單', dataIndex: 'richMenuName', key: 'name' },
+        { title: '時段', key: 'time', render: (_, s) => timeOf(s) },
+        { title: '狀態', key: 'status', render: (_, s) => statusOf(s) },
+        { title: '', key: 'actions', align: 'right', render: (_, s) => cancelButton(s) },
+    ];
+
+    return (
+        <Card
+            title={
+                <span className="flex items-center gap-2">
+                    <CalendarClock size={18} />
+                    排程
+                </span>
+            }
+        >
+            {schedules.length === 0 ? (
+                <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description="還沒有排程。在選單卡片的「⋮」選「設定排程」，可以讓選單在指定時段自動上線、結束後自動還原。"
+                />
+            ) : (
+                <ResponsiveTable<RichMenuSchedule>
+                    rowKey="id"
+                    columns={columns}
+                    dataSource={schedules}
+                    pagination={false}
+                    size="middle"
+                    mobileCard={(s) => (
+                        <Card size="small" role="row">
+                            <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0 space-y-1">
+                                    <div className="font-medium break-words">{s.richMenuName}</div>
+                                    <div className="text-sm text-gray-500">{timeOf(s)}</div>
+                                </div>
+                                {cancelButton(s)}
+                            </div>
+                            <div className="mt-2">{statusOf(s)}</div>
+                        </Card>
+                    )}
+                />
+            )}
+        </Card>
     );
 }

@@ -1,6 +1,6 @@
+import { Button, Flex, Typography } from 'antd';
 import { ImageIcon, LayoutTemplate, Type } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
 import { LIMITS, type MessageItem, type MessageKind, newMessage } from '@/features/broadcasts/api/broadcastsAPI';
 import MessageEditor from '@/features/broadcasts/components/MessageEditor';
 
@@ -20,14 +20,14 @@ interface MessageListProps {
 export default function MessageList({ accountId, value, onChange }: MessageListProps) {
     return (
         <div className="space-y-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-xs text-muted-foreground">
-                    文字裡寫 <code className="rounded bg-muted px-1">{'{name}'}</code> 會換成客人的 LINE 名字。
-                </p>
-                <span className="text-xs text-muted-foreground tabular-nums">
+            <Flex wrap justify="space-between" align="baseline" gap={8}>
+                <span className="text-xs text-gray-500">
+                    文字裡寫 <Typography.Text code>{'{name}'}</Typography.Text> 會換成客人的 LINE 名字。
+                </span>
+                <span className="text-xs text-gray-500 tabular-nums">
                     {value.length} / {LIMITS.messages} 則
                 </span>
-            </div>
+            </Flex>
             {value.map((m, i) => (
                 <MessageEditor
                     key={i}
@@ -45,15 +45,14 @@ export default function MessageList({ accountId, value, onChange }: MessageListP
                 />
             ))}
             {value.length < LIMITS.messages && (
-                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed p-3">
-                    <span className="text-sm text-muted-foreground mr-1">加一則：</span>
+                <Flex wrap align="center" gap={8} className="rounded-lg border border-dashed border-gray-300 p-3">
+                    <span className="text-sm text-gray-500 mr-1">加一則：</span>
                     {ADD_BUTTONS.map(({ type, label, icon: Icon }) => (
-                        <Button key={type} type="button" variant="outline" size="sm" onClick={() => onChange([...value, newMessage(type)])}>
-                            <Icon className="h-4 w-4" />
+                        <Button key={type} icon={<Icon size={16} />} onClick={() => onChange([...value, newMessage(type)])}>
                             {label}
                         </Button>
                     ))}
-                </div>
+                </Flex>
             )}
         </div>
     );

@@ -99,7 +99,7 @@ docker compose up --build
 | 層級 | 技術 |
 |------|------|
 | 後端 | ASP.NET Core（.NET 10），Clean Architecture 分層：Domain、Application、Infrastructure、Server |
-| 前端 | React 19＋TypeScript＋Vite＋Tailwind／shadcn/ui |
+| 前端 | React 19＋TypeScript＋Vite＋Ant Design 6（排版用 Tailwind） |
 | 資料庫 | PostgreSQL＋EF Core（展示模式用 SQLite） |
 | 認證 | ASP.NET Identity＋JWT（瀏覽器用 httpOnly cookie） |
 | 外部整合 | LINE Messaging API、AWS SES（寄信）、DeepSeek API（AI 客服；可改用 Anthropic Claude） |

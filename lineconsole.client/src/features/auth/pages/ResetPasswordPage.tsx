@@ -1,16 +1,14 @@
 import { yupResolver } from '@hookform/resolvers/yup';
+import { Alert, Button, Form, Input } from 'antd';
 import { CheckCircle2 } from 'lucide-react';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { Link, useSearchParams } from 'react-router-dom';
 import * as yup from 'yup';
 
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { authAPI } from '@/features/auth/api/authAPI';
 
-import AuthCard from '../components/AuthCard';
+import AuthCard, { AuthResult, LinkButton } from '../components/AuthCard';
 import { passwordRule } from '../utils';
 
 const schema = yup.object({
@@ -24,7 +22,11 @@ export default function ResetPasswordPage() {
     const userId = params.get('userId') ?? '';
     const token = params.get('token') ?? '';
     const [done, setDone] = useState(false);
-    const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({ resolver: yupResolver(schema), mode: 'onTouched' });
+    const {
+        control,
+        handleSubmit,
+        formState: { errors, isSubmitting },
+    } = useForm({ resolver: yupResolver(schema), mode: 'onTouched', defaultValues: { password: '', confirmPassword: '' } });
 
     const onSubmit = async (form: { password: string }) => {
         try {
@@ -38,42 +40,43 @@ export default function ResetPasswordPage() {
     if (done) {
         return (
             <AuthCard title="密碼已重設">
-                <div className="flex flex-col items-center text-center gap-3">
-                    <CheckCircle2 className="w-12 h-12 text-primary" />
+                <AuthResult icon={<CheckCircle2 size={56} strokeWidth={1.5} className="text-primary" />}>
                     <p className="text-sm">之前登入的裝置都已經登出，請用新密碼登入。</p>
-                    <Button asChild>
-                        <Link to="/auth/login">前往登入</Link>
-                    </Button>
-                </div>
+                    <LinkButton type="primary" size="large" to="/auth/login">
+                        前往登入
+                    </LinkButton>
+                </AuthResult>
             </AuthCard>
         );
     }
 
+    const fields = [
+        { name: 'password', label: '新密碼（至少 8 個字元，要有數字）' },
+        { name: 'confirmPassword', label: '再輸入一次' },
+    ] as const;
+
     return (
-        <AuthCard title="設定新密碼">
+        <AuthCard title="設定新密碼" subtitle={!userId || !token ? undefined : '設定好之後，所有裝置都要用新密碼重新登入'}>
             {!userId || !token ? (
-                <p className="text-sm text-destructive">連結不完整，請從信裡重新點一次，或重新申請。</p>
+                <Alert type="error" showIcon title="連結不完整，請從信裡重新點一次，或重新申請。" />
             ) : (
-                <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
-                    <div className="space-y-1.5">
-                        <Label htmlFor="password">新密碼（至少 8 個字元，要有數字）</Label>
-                        <Input id="password" type="password" autoComplete="new-password" {...register('password')} disabled={isSubmitting} />
-                        <p className="text-xs text-destructive min-h-[16px]">{errors.password?.message ?? ' '}</p>
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label htmlFor="confirmPassword">再輸入一次</Label>
-                        <Input id="confirmPassword" type="password" autoComplete="new-password" {...register('confirmPassword')} disabled={isSubmitting} />
-                        <p className="text-xs text-destructive min-h-[16px]">{errors.confirmPassword?.message ?? ' '}</p>
-                    </div>
-                    <Button type="submit" className="w-full" disabled={isSubmitting}>
+                <Form layout="vertical" onFinish={() => handleSubmit(onSubmit)()} disabled={isSubmitting} requiredMark={false}>
+                    {fields.map(({ name, label }) => (
+                        <Form.Item key={name} label={label} htmlFor={name} validateStatus={errors[name] ? 'error' : undefined} help={errors[name]?.message}>
+                            <Controller
+                                name={name}
+                                control={control}
+                                render={({ field }) => <Input.Password {...field} id={name} size="large" autoComplete="new-password" />}
+                            />
+                        </Form.Item>
+                    ))}
+                    <Button type="primary" htmlType="submit" size="large" block loading={isSubmitting} className="mt-2">
                         {isSubmitting ? '設定中...' : '設定新密碼'}
                     </Button>
-                </form>
+                </Form>
             )}
             <p className="text-sm text-center">
-                <Link to="/auth/forgot-password" className="text-primary underline">
-                    重新申請重設連結
-                </Link>
+                <Link to="/auth/forgot-password">重新申請重設連結</Link>
             </p>
         </AuthCard>
     );

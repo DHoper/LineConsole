@@ -1,19 +1,12 @@
-import { AlertTriangle, Loader2, Send, Sparkles, UserRound } from 'lucide-react';
+import { Alert, Button, Card, Flex, Form, Input, Progress, Select, Statistic, Switch, Tag } from 'antd';
+import { Send, ShieldCheck, Sparkles, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { toast } from 'sonner';
 
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
-import { Textarea } from '@/components/ui/textarea';
 import { formatNumber } from '@/features/friends/utils/format';
 import { useTags } from '@/features/tags/api/tagsAPI';
 import { TagChip } from '@/features/tags/components/TagChip';
+import { toast } from '@/libs/ui/toast';
 
 import { type AiTestResult, AUTO_REPLY_LIMITS, type AutoReplySettings, useAutoReplyActions } from '../api/autoReplyAPI';
 
@@ -41,6 +34,8 @@ export default function AiTab({ accountId, settings }: { accountId: string; sett
     const { saveAi } = useAutoReplyActions(accountId);
     const usage = settings.ai;
     const handoffTag = tags.find((t) => t.id === handoffTagId);
+    const usedUp = usage.usedThisMonth >= usage.monthlyLimit;
+    const percent = Math.min(100, (usage.usedThisMonth / Math.max(1, usage.monthlyLimit)) * 100);
 
     const save = () => {
         if (enabled && !knowledge.trim()) {
@@ -54,37 +49,30 @@ export default function AiTab({ accountId, settings }: { accountId: string; sett
     };
 
     return (
-        <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-            <div className="space-y-4">
-                {!usage.available && (
-                    <div role="alert" className="flex gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
-                        <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
-                        <p>{usage.unavailableReason ?? 'AI 客服暫時不能用'}。店家資料可以先填好存起來。</p>
-                    </div>
-                )}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_360px] md:gap-6">
+            <div className="min-w-0 space-y-4">
+                {!usage.available && <Alert type="warning" showIcon role="alert" title={`${usage.unavailableReason ?? 'AI 客服暫時不能用'}。店家資料可以先填好存起來。`} />}
 
-                <Card>
-                    <CardHeader className="flex flex-row items-start justify-between gap-4">
-                        <div className="space-y-1.5">
-                            <CardTitle className="text-base flex items-center gap-2">
-                                <Sparkles className="h-4 w-4 text-primary" />
-                                <Label htmlFor="ai-enabled">AI 客服</Label>
-                            </CardTitle>
-                            <CardDescription>
-                                客人傳的話對不到關鍵字時，由 AI 照你寫的店家資料回答。資料裡沒寫的、要訂位或客訴的，AI 會請客人稍等，交給店員處理。
-                            </CardDescription>
-                        </div>
-                        <Switch id="ai-enabled" checked={enabled} onCheckedChange={setEnabled} disabled={!usage.available && !enabled} />
-                    </CardHeader>
-                    <CardContent className="space-y-5">
-                        <div className="space-y-1.5">
-                            <div className="flex items-baseline justify-between gap-2">
-                                <Label htmlFor="ai-knowledge">店家資料</Label>
-                                <span className="text-xs text-muted-foreground tabular-nums">
-                                    {knowledge.length} / {AUTO_REPLY_LIMITS.knowledge}
-                                </span>
-                            </div>
-                            <Textarea
+                <Card
+                    title={
+                        <span className="inline-flex items-center gap-2">
+                            <Sparkles size={16} className="text-[#05A046]" />
+                            <label htmlFor="ai-enabled">AI 客服</label>
+                        </span>
+                    }
+                    extra={
+                        <Flex align="center" gap={8}>
+                            <span className="text-sm text-gray-500">{enabled ? '開啟' : '關閉'}</span>
+                            <Switch id="ai-enabled" checked={enabled} onChange={setEnabled} disabled={!usage.available && !enabled} />
+                        </Flex>
+                    }
+                >
+                    <p className="mb-4 text-sm text-gray-500">
+                        客人傳的話對不到關鍵字時，由 AI 照你寫的店家資料回答。資料裡沒寫的、要訂位或客訴的，AI 會請客人稍等，交給店員處理。
+                    </p>
+                    <Form layout="vertical" component={false}>
+                        <Form.Item label="店家資料" htmlFor="ai-knowledge">
+                            <Input.TextArea
                                 id="ai-knowledge"
                                 rows={14}
                                 maxLength={AUTO_REPLY_LIMITS.knowledge}
@@ -92,28 +80,19 @@ export default function AiTab({ accountId, settings }: { accountId: string; sett
                                 value={knowledge}
                                 onChange={(e) => setKnowledge(e.target.value)}
                             />
-                            <p className="text-xs text-muted-foreground">
-                                一行寫一件事最清楚。營業時間不用寫，AI 會看「營業時間外」分頁的設定。價格、活動有變記得回來改。
-                            </p>
-                        </div>
+                            <div className="mt-1 flex items-start justify-between gap-3 text-xs text-gray-500">
+                                <span>一行寫一件事最清楚。營業時間不用寫，AI 會看「營業時間外」分頁的設定。價格、活動有變記得回來改。</span>
+                                <span className="shrink-0 tabular-nums">
+                                    {knowledge.length} / {AUTO_REPLY_LIMITS.knowledge}
+                                </span>
+                            </div>
+                        </Form.Item>
 
-                        <div className="space-y-1.5">
-                            <Label htmlFor="ai-handoff">要找真人時，幫客人貼這個標籤</Label>
-                            <Select value={handoffTagId ?? NO_TAG} onValueChange={(v) => setHandoffTagId(v === NO_TAG ? null : v)}>
-                                <SelectTrigger id="ai-handoff" className="w-full sm:w-72">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value={NO_TAG}>不貼標籤</SelectItem>
-                                    {tags.map((t) => (
-                                        <SelectItem key={t.id} value={t.id}>
-                                            {t.name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <p className="text-xs text-muted-foreground">
-                                {handoffTag ? (
+                        <Form.Item
+                            label="要找真人時，幫客人貼這個標籤"
+                            htmlFor="ai-handoff"
+                            help={
+                                handoffTag ? (
                                     <>
                                         到
                                         <Link to={`/friends?tag=${handoffTag.id}`} className="underline underline-offset-2 mx-0.5">
@@ -123,51 +102,55 @@ export default function AiTab({ accountId, settings }: { accountId: string; sett
                                     </>
                                 ) : (
                                     '建議先到「標籤」頁新增一個「需要真人回覆」，店員每天看一下就不會漏掉客人。'
-                                )}
-                            </p>
-                        </div>
+                                )
+                            }
+                        >
+                            <Select
+                                id="ai-handoff"
+                                className="w-full sm:max-w-72"
+                                value={handoffTagId ?? NO_TAG}
+                                onChange={(v: string) => setHandoffTagId(v === NO_TAG ? null : v)}
+                                options={[{ value: NO_TAG, label: '不貼標籤' }, ...tags.map((t) => ({ value: t.id, label: t.name }))]}
+                            />
+                        </Form.Item>
 
-                        <div className="flex items-start justify-between gap-4 rounded-md border p-3">
+                        <div className="flex items-start justify-between gap-4 rounded-lg border border-gray-200 p-3">
                             <div>
-                                <Label htmlFor="ai-outside">只在休息時間用 AI</Label>
-                                <p className="text-xs text-muted-foreground mt-0.5">營業時間由店員自己回，休息時間才讓 AI 先回答（營業時間在「營業時間外」分頁設定）。</p>
+                                <label htmlFor="ai-outside" className="text-sm font-medium">
+                                    只在休息時間用 AI
+                                </label>
+                                <p className="m-0 mt-0.5 text-xs text-gray-500">營業時間由店員自己回，休息時間才讓 AI 先回答（營業時間在「營業時間外」分頁設定）。</p>
                             </div>
-                            <Switch id="ai-outside" checked={outsideHoursOnly} onCheckedChange={setOutsideHoursOnly} />
+                            <Switch id="ai-outside" checked={outsideHoursOnly} onChange={setOutsideHoursOnly} />
                         </div>
+                    </Form>
 
-                        <p className="text-xs text-muted-foreground">
-                            開啟後，客人傳的訊息、最近幾句對話和你填的店家資料，會送到 AI 服務（{usage.provider}）產生回答。
-                        </p>
-                    </CardContent>
+                    <Alert
+                        className="mt-4"
+                        type="info"
+                        showIcon
+                        icon={<ShieldCheck size={16} />}
+                        title={`開啟後，客人傳的訊息、最近幾句對話和你填的店家資料，會送到 AI 服務（${usage.provider}）產生回答。`}
+                    />
                 </Card>
 
-                <div className="flex justify-end">
-                    <Button onClick={save} disabled={saveAi.isPending}>
-                        {saveAi.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                <Flex justify="end">
+                    <Button type="primary" autoInsertSpace={false} onClick={save} loading={saveAi.isPending}>
                         儲存
                     </Button>
-                </div>
+                </Flex>
             </div>
 
-            <div className="space-y-4 lg:sticky lg:top-6 self-start">
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-base">本月 AI 回覆次數</CardTitle>
-                        <CardDescription>整個工作區一起算（含試問），每月 1 號重新計算。</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-2">
-                        <p className="text-2xl font-bold tabular-nums">
-                            {formatNumber(usage.usedThisMonth)}
-                            <span className="text-base font-normal text-muted-foreground"> / {formatNumber(usage.monthlyLimit)}</span>
-                        </p>
-                        <div className="h-2 rounded-full bg-muted overflow-hidden" aria-hidden>
-                            <div
-                                className={`h-full ${usage.usedThisMonth >= usage.monthlyLimit ? 'bg-destructive' : 'bg-primary'}`}
-                                style={{ width: `${Math.min(100, (usage.usedThisMonth / Math.max(1, usage.monthlyLimit)) * 100)}%` }}
-                            />
-                        </div>
-                        <p className="text-xs text-muted-foreground">用完之後 AI 先不回答，改用休息時間的自動回覆（有開的話）。</p>
-                    </CardContent>
+            <div className="min-w-0 space-y-4 self-start lg:sticky lg:top-6">
+                <Card title="本月 AI 回覆次數" size="small">
+                    <p className="mb-3 text-xs text-gray-500">整個工作區一起算（含試問），每月 1 號重新計算。</p>
+                    <Statistic
+                        value={usage.usedThisMonth}
+                        formatter={(v) => formatNumber(Number(v))}
+                        suffix={<span className="text-base text-gray-500">/ {formatNumber(usage.monthlyLimit)}</span>}
+                    />
+                    <Progress percent={percent} showInfo={false} status={usedUp ? 'exception' : 'normal'} aria-hidden />
+                    <p className="m-0 mt-1 text-xs text-gray-500">用完之後 AI 先不回答，改用休息時間的自動回覆（有開的話）。</p>
                 </Card>
 
                 <TryAi accountId={accountId} disabled={!usage.available} />
@@ -195,42 +178,46 @@ function TryAi({ accountId, disabled }: { accountId: string; disabled: boolean }
     };
 
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle className="text-base">試問 AI</CardTitle>
-                <CardDescription>扮演客人問一句，看 AI 會怎麼回。用的是已經儲存的店家資料，不會傳給任何客人。</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
+        <Card title="試問 AI" size="small">
+            <p className="mb-3 text-xs text-gray-500">扮演客人問一句，看 AI 會怎麼回。用的是已經儲存的店家資料，不會傳給任何客人。</p>
+            <div className="space-y-3">
                 {result && (
-                    <div className="space-y-2 rounded-lg bg-[#8cabd9] dark:bg-[#3b4f6e] p-3 text-sm" aria-live="polite">
+                    <div className="space-y-2 rounded-lg bg-[#8cabd9] p-3 text-sm" aria-live="polite">
                         <div className="flex justify-end">
-                            <p className="max-w-[85%] rounded-2xl rounded-tr-sm bg-[#06c755] px-3 py-2 text-white whitespace-pre-wrap break-words">{result.question}</p>
+                            <p className="m-0 max-w-[85%] rounded-2xl rounded-tr-sm bg-[#06c755] px-3 py-2 text-white whitespace-pre-wrap break-words">{result.question}</p>
                         </div>
                         <div className="flex">
-                            <p className="max-w-[85%] rounded-2xl rounded-tl-sm bg-white px-3 py-2 text-[#111] whitespace-pre-wrap break-words">{result.answer.reply}</p>
+                            <p className="m-0 max-w-[85%] rounded-2xl rounded-tl-sm bg-white px-3 py-2 text-[#111] whitespace-pre-wrap break-words">{result.answer.reply}</p>
                         </div>
                         {result.answer.needsHuman && (
-                            <Badge variant="secondary" className="gap-1">
-                                <UserRound className="h-3 w-3" />
+                            <Tag color="orange" icon={<UserRound size={12} className="mr-1 inline" />} className="m-0">
                                 會轉給店員（貼標籤）
-                            </Badge>
+                            </Tag>
                         )}
                     </div>
                 )}
-                <form onSubmit={ask} className="flex gap-2">
-                    <Input
-                        aria-label="想問 AI 的問題"
-                        maxLength={AUTO_REPLY_LIMITS.question}
-                        placeholder="例如：可以帶狗狗嗎？"
-                        value={question}
-                        disabled={disabled}
-                        onChange={(e) => setQuestion(e.target.value)}
-                    />
-                    <Button type="submit" size="icon" aria-label="問 AI" disabled={disabled || testAi.isPending || !question.trim()}>
-                        {testAi.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                    </Button>
+                <form onSubmit={ask}>
+                    <Flex gap={8}>
+                        <Input
+                            aria-label="想問 AI 的問題"
+                            className="flex-1 min-w-0"
+                            maxLength={AUTO_REPLY_LIMITS.question}
+                            placeholder="例如：可以帶狗狗嗎？"
+                            value={question}
+                            disabled={disabled}
+                            onChange={(e) => setQuestion(e.target.value)}
+                        />
+                        <Button
+                            type="primary"
+                            htmlType="submit"
+                            aria-label="問 AI"
+                            icon={<Send size={16} />}
+                            loading={testAi.isPending}
+                            disabled={disabled || !question.trim()}
+                        />
+                    </Flex>
                 </form>
-            </CardContent>
+            </div>
         </Card>
     );
 }

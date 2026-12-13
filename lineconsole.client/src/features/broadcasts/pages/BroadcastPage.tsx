@@ -1,21 +1,17 @@
-import { AlertTriangle, ArrowLeft, Copy, FlaskConical, Image as ImageIcon, LayoutTemplate, Loader2, Save, Send, Trash2, Type, XCircle } from 'lucide-react';
+import { Alert, Button, Card, Descriptions, Empty, Flex, Form, Input, Radio, Select, Skeleton, Spin, Statistic, Switch, Typography } from 'antd';
+import { ArrowLeft, Copy, FlaskConical, Image as ImageIcon, LayoutTemplate, Save, Send, Trash2, Type, XCircle } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { toast } from 'sonner';
 
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import Page from '@/components/Page';
+import ResponsiveTable from '@/components/ResponsiveTable';
 import { useCurrentAccount } from '@/features/accounts/stores/currentAccount';
 import { formatDateTime, formatNumber } from '@/features/friends/utils/format';
 import { useSegments, useTags } from '@/features/tags/api/tagsAPI';
 import ConfirmDialog from '@/features/tags/components/ConfirmDialog';
 import NoAccount from '@/features/tags/components/NoAccount';
 import { TagChip } from '@/features/tags/components/TagChip';
+import { toast } from '@/libs/ui/toast';
 
 import {
     type Broadcast,
@@ -45,13 +41,25 @@ export default function BroadcastPage() {
     const { data, isLoading, isError } = useBroadcast(accountId, id);
 
     if (!account) return <NoAccount title="推播訊息" />;
-    if (isLoading) return <p className="p-6 text-sm text-muted-foreground">載入中...</p>;
+    if (isLoading)
+        return (
+            <Shell title="推播訊息">
+                <Card>
+                    <Skeleton active paragraph={{ rows: 6 }} />
+                </Card>
+            </Shell>
+        );
     if (isError || !data)
         return (
-            <div className="p-6 max-w-5xl mx-auto space-y-4">
-                <BackLink />
-                <p className="text-muted-foreground">找不到這則推播，可能已經被刪除，或是屬於另一個官方帳號。</p>
-            </div>
+            <Shell title="推播訊息">
+                <Card>
+                    <Empty className="py-6" description="找不到這則推播，可能已經被刪除，或是屬於另一個官方帳號。">
+                        <Link to="/broadcasts">
+                            <Button type="primary">推播列表</Button>
+                        </Link>
+                    </Empty>
+                </Card>
+            </Shell>
         );
 
     return data.broadcast.status === 'Draft' ? (
@@ -63,10 +71,32 @@ export default function BroadcastPage() {
 
 function BackLink() {
     return (
-        <Link to="/broadcasts" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-4 w-4" />
+        <Link to="/broadcasts" className="inline-flex items-center gap-1 text-sm !text-black/45 hover:!text-black/85 dark:!text-white/45 dark:hover:!text-white/85">
+            <ArrowLeft size={16} />
             推播列表
         </Link>
+    );
+}
+
+/** 推播的單頁外框：上面一個「回列表」連結，再來是共用的 Page */
+function Shell({ title, description, extra, children }: { title: ReactNode; description?: ReactNode; extra?: ReactNode; children: ReactNode }) {
+    return (
+        <div className="mx-auto w-full max-w-7xl space-y-2">
+            <BackLink />
+            <Page title={title} description={description} extra={extra} width="wide">
+                {children}
+            </Page>
+        </div>
+    );
+}
+
+/** 電腦上左邊內容、右邊手機預覽；手機上上下排 */
+function TwoColumns({ main, side }: { main: ReactNode; side: ReactNode }) {
+    return (
+        <div className="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="min-w-0 space-y-4 md:space-y-6">{main}</div>
+            <div className="min-w-0 self-start lg:sticky lg:top-6">{side}</div>
+        </div>
     );
 }
 
@@ -133,182 +163,190 @@ function BroadcastEditor({ accountId, accountName, broadcast }: { accountId: str
     const canSend = form.messages.length > 0 && (form.audience === 'All' || !!form.segmentId);
 
     return (
-        <div className="p-6 max-w-6xl mx-auto space-y-4">
-            <BackLink />
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                    <h1 className="text-2xl font-bold">編輯推播</h1>
+        <Shell
+            title={
+                <Flex wrap align="center" gap={8}>
+                    編輯推播
                     <BroadcastStatusBadge broadcast={broadcast} />
-                    {dirty && <span className="text-xs text-amber-600 dark:text-amber-400">有修改還沒儲存</span>}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                    <Button variant="ghost" size="sm" onClick={() => setDialog('delete')}>
-                        <Trash2 className="h-4 w-4" />
+                    {dirty && (
+                        <Typography.Text type="warning" className="text-xs font-normal">
+                            有修改還沒儲存
+                        </Typography.Text>
+                    )}
+                </Flex>
+            }
+            description="寫好內容、選好對象，右邊可以看到好友收到的樣子。先「測試發送」給自己看看，再正式發送。"
+            extra={
+                <>
+                    <Button danger type="text" icon={<Trash2 size={16} />} onClick={() => setDialog('delete')}>
                         刪除
                     </Button>
                     <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={actions.save.isPending || !dirty}
+                        icon={<Save size={16} />}
+                        loading={actions.save.isPending}
+                        disabled={!dirty}
                         onClick={() => save().then(() => toast.success('已儲存草稿'), () => undefined)}
                     >
-                        {actions.save.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                         儲存草稿
                     </Button>
-                    <Button variant="outline" size="sm" disabled={form.messages.length === 0} onClick={() => setDialog('test')}>
-                        <FlaskConical className="h-4 w-4" />
+                    <Button icon={<FlaskConical size={16} />} disabled={form.messages.length === 0} onClick={() => setDialog('test')}>
                         測試發送
                     </Button>
-                    <Button size="sm" disabled={!canSend} onClick={() => setDialog('send')}>
-                        <Send className="h-4 w-4" />
+                    <Button type="primary" icon={<Send size={16} />} disabled={!canSend} onClick={() => setDialog('send')}>
                         發送…
                     </Button>
-                </div>
-            </div>
+                </>
+            }
+        >
+            <TwoColumns
+                main={
+                    <>
+                        <Card title="基本設定">
+                            <Form layout="vertical" component="div" className="[&_.ant-form-item:last-child]:mb-0">
+                                <Form.Item label="名稱（只有你和同事看得到）" htmlFor="broadcast-name">
+                                    <Input id="broadcast-name" maxLength={100} placeholder="例如：週末優惠" value={form.name} onChange={(e) => set({ name: e.target.value })} />
+                                </Form.Item>
 
-            <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-                <div className="space-y-6 min-w-0">
-                    <Card>
-                        <CardContent className="pt-6 space-y-5">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="broadcast-name">名稱（只有你和同事看得到）</Label>
-                                <Input id="broadcast-name" maxLength={100} placeholder="例如：週末優惠" value={form.name} onChange={(e) => set({ name: e.target.value })} />
-                            </div>
-
-                            <div className="space-y-2">
-                                <Label>發給誰</Label>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <div className="inline-flex rounded-md border p-0.5" role="radiogroup" aria-label="發給誰">
-                                        {(['All', 'Segment'] as const).map((a) => (
-                                            <button
-                                                key={a}
-                                                type="button"
-                                                role="radio"
-                                                aria-checked={form.audience === a}
-                                                className={`px-3 py-1.5 text-sm rounded ${form.audience === a ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
-                                                onClick={() => set({ audience: a })}
-                                            >
-                                                {a === 'All' ? '全部好友' : '某個分眾'}
-                                            </button>
-                                        ))}
-                                    </div>
-                                    {form.audience === 'Segment' &&
-                                        (segments.length === 0 ? (
-                                            <span className="text-sm text-muted-foreground">
-                                                還沒有分眾，先到
-                                                <Link to="/segments" className="underline underline-offset-2 mx-1">
-                                                    分眾
-                                                </Link>
-                                                建一個。
+                                <Form.Item
+                                    label="發給誰"
+                                    extra={
+                                        estimate && (
+                                            <span>
+                                                目前{estimate.approximate ? '大約' : ''}{' '}
+                                                <span className="font-medium text-black/85 dark:text-white/85 tabular-nums">{formatNumber(estimate.count)}</span> 位
+                                                {form.audience === 'Segment' && `：${estimate.summary}`}
+                                                {form.audience === 'All' && '（以名單上追蹤中的好友估計，實際以 LINE 為準）'}
                                             </span>
-                                        ) : (
-                                            <Select value={form.segmentId ?? ''} onValueChange={(v) => set({ segmentId: v })}>
-                                                <SelectTrigger className="w-56" aria-label="選擇分眾">
-                                                    <SelectValue placeholder="選擇分眾" />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {segments.map((s) => (
-                                                        <SelectItem key={s.id} value={s.id}>
-                                                            {s.name}（{formatNumber(s.count)} 位）
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
+                                        )
+                                    }
+                                >
+                                    <Flex wrap align="center" gap={8}>
+                                        <Radio.Group
+                                            aria-label="發給誰"
+                                            optionType="button"
+                                            buttonStyle="solid"
+                                            value={form.audience}
+                                            onChange={(e) => set({ audience: e.target.value })}
+                                            options={[
+                                                { value: 'All', label: '全部好友' },
+                                                { value: 'Segment', label: '某個分眾' },
+                                            ]}
+                                        />
+                                        {form.audience === 'Segment' &&
+                                            (segments.length === 0 ? (
+                                                <Typography.Text type="secondary">
+                                                    還沒有分眾，先到
+                                                    <Link to="/segments" className="mx-1 underline underline-offset-2">
+                                                        分眾
+                                                    </Link>
+                                                    建一個。
+                                                </Typography.Text>
+                                            ) : (
+                                                <Select
+                                                    aria-label="選擇分眾"
+                                                    className="w-full sm:w-64"
+                                                    placeholder="選擇分眾"
+                                                    value={form.segmentId ?? undefined}
+                                                    onChange={(v) => set({ segmentId: v })}
+                                                    options={segments.map((s) => ({ value: s.id, label: `${s.name}（${formatNumber(s.count)} 位）` }))}
+                                                />
+                                            ))}
+                                    </Flex>
+                                </Form.Item>
+
+                                <Form.Item>
+                                    <Flex justify="space-between" align="start" gap={16}>
+                                        <div>
+                                            <label htmlFor="track-clicks" className="font-medium">
+                                                追蹤點擊
+                                            </label>
+                                            <Typography.Text type="secondary" className="block text-xs mt-0.5">
+                                                把訊息裡的網址換成短網址，算出有多少人點。好友點了一樣會打開原本的網址。
+                                            </Typography.Text>
+                                        </div>
+                                        <Switch
+                                            id="track-clicks"
+                                            checked={form.trackClicks}
+                                            onChange={(v) => set({ trackClicks: v, clickTagId: v ? form.clickTagId : null })}
+                                        />
+                                    </Flex>
+                                </Form.Item>
+
+                                {form.trackClicks && (
+                                    <Form.Item
+                                        label="點了連結的人，自動貼上標籤（可以不選）"
+                                        htmlFor="click-tag"
+                                        extra={
+                                            form.clickTagId
+                                                ? `每位好友會拿到自己的連結，才知道是誰點的（費用一樣，一人算 1 則）。${
+                                                    form.audience === 'All' ? '發給全部好友時，只會發給名單上追蹤中的好友。' : ''
+                                                }之後可以用這個標籤做分眾，再發一次給有興趣的人。`
+                                                : '例如選「對優惠有興趣」，之後就能只推給點過的人。'
+                                        }
+                                    >
+                                        <Select
+                                            id="click-tag"
+                                            className="w-full sm:w-72"
+                                            value={form.clickTagId ?? NO_TAG}
+                                            onChange={(v) => set({ clickTagId: v === NO_TAG ? null : v })}
+                                            options={[{ value: NO_TAG, label: '不貼標籤（只算點擊次數）' }, ...tags.map((t) => ({ value: t.id, label: t.name }))]}
+                                        />
+                                    </Form.Item>
+                                )}
+                            </Form>
+                        </Card>
+
+                        <Card
+                            title="訊息內容"
+                            extra={
+                                <Typography.Text type="secondary" className="text-xs">
+                                    {form.messages.length} / {LIMITS.messages} 則（一起送出，算 1 則的費用）
+                                </Typography.Text>
+                            }
+                            styles={{ header: { flexWrap: 'wrap', rowGap: 4, paddingBlock: 8 } }}
+                        >
+                            <div className="space-y-3">
+                                {form.messages.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="還沒有內容，從下面選一種加進來。" />}
+                                {form.messages.map((m, i) => (
+                                    <MessageEditor
+                                        key={i}
+                                        accountId={accountId}
+                                        index={i}
+                                        total={form.messages.length}
+                                        value={m}
+                                        onChange={(v) => setMessages((list) => list.map((x, k) => (k === i ? v : x)))}
+                                        onMove={(d) =>
+                                            setMessages((list) => {
+                                                const next = [...list];
+                                                [next[i], next[i + d]] = [next[i + d], next[i]];
+                                                return next;
+                                            })
+                                        }
+                                        onRemove={() => setMessages((list) => list.filter((_, k) => k !== i))}
+                                    />
+                                ))}
+                                {form.messages.length < LIMITS.messages && (
+                                    <Flex wrap align="center" gap={8} className="rounded-lg border border-dashed border-black/15 dark:border-white/20 p-3">
+                                        <Typography.Text type="secondary" className="mr-1">
+                                            加一則：
+                                        </Typography.Text>
+                                        {ADD_BUTTONS.map(({ type, label, icon: Icon }) => (
+                                            <Button key={type} icon={<Icon size={16} />} onClick={() => setMessages((list) => [...list, newMessage(type)])}>
+                                                {label}
+                                            </Button>
                                         ))}
-                                </div>
-                                {estimate && (
-                                    <p className="text-sm text-muted-foreground">
-                                        目前{estimate.approximate ? '大約' : ''} <span className="font-medium text-foreground tabular-nums">{formatNumber(estimate.count)}</span> 位
-                                        {form.audience === 'Segment' && `：${estimate.summary}`}
-                                        {form.audience === 'All' && '（以名單上追蹤中的好友估計，實際以 LINE 為準）'}
-                                    </p>
+                                    </Flex>
                                 )}
                             </div>
-
-                            <div className="flex items-start justify-between gap-4">
-                                <div>
-                                    <Label htmlFor="track-clicks">追蹤點擊</Label>
-                                    <p className="text-xs text-muted-foreground mt-0.5">把訊息裡的網址換成短網址，算出有多少人點。好友點了一樣會打開原本的網址。</p>
-                                </div>
-                                <Switch
-                                    id="track-clicks"
-                                    checked={form.trackClicks}
-                                    onCheckedChange={(v) => set({ trackClicks: v, clickTagId: v ? form.clickTagId : null })}
-                                />
-                            </div>
-
-                            {form.trackClicks && (
-                                <div className="space-y-1.5 rounded-md border p-3">
-                                    <Label htmlFor="click-tag">點了連結的人，自動貼上標籤（可以不選）</Label>
-                                    <Select value={form.clickTagId ?? NO_TAG} onValueChange={(v) => set({ clickTagId: v === NO_TAG ? null : v })}>
-                                        <SelectTrigger id="click-tag" className="w-full sm:w-72">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value={NO_TAG}>不貼標籤（只算點擊次數）</SelectItem>
-                                            {tags.map((t) => (
-                                                <SelectItem key={t.id} value={t.id}>
-                                                    {t.name}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                    <p className="text-xs text-muted-foreground">
-                                        {form.clickTagId
-                                            ? `每位好友會拿到自己的連結，才知道是誰點的（費用一樣，一人算 1 則）。${
-                                                form.audience === 'All' ? '發給全部好友時，只會發給名單上追蹤中的好友。' : ''
-                                            }之後可以用這個標籤做分眾，再發一次給有興趣的人。`
-                                            : '例如選「對優惠有興趣」，之後就能只推給點過的人。'}
-                                    </p>
-                                </div>
-                            )}
-                        </CardContent>
+                        </Card>
+                    </>
+                }
+                side={
+                    <Card title="預覽" size="small">
+                        <LinePreview accountName={accountName} messages={form.messages} />
                     </Card>
-
-                    <div className="space-y-3">
-                        <div className="flex items-baseline justify-between">
-                            <h2 className="font-semibold">訊息內容</h2>
-                            <span className="text-xs text-muted-foreground">
-                                {form.messages.length} / {LIMITS.messages} 則（一起送出，算 1 則的費用）
-                            </span>
-                        </div>
-                        {form.messages.map((m, i) => (
-                            <MessageEditor
-                                key={i}
-                                accountId={accountId}
-                                index={i}
-                                total={form.messages.length}
-                                value={m}
-                                onChange={(v) => setMessages((list) => list.map((x, k) => (k === i ? v : x)))}
-                                onMove={(d) =>
-                                    setMessages((list) => {
-                                        const next = [...list];
-                                        [next[i], next[i + d]] = [next[i + d], next[i]];
-                                        return next;
-                                    })
-                                }
-                                onRemove={() => setMessages((list) => list.filter((_, k) => k !== i))}
-                            />
-                        ))}
-                        {form.messages.length < LIMITS.messages && (
-                            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed p-3">
-                                <span className="text-sm text-muted-foreground mr-1">加一則：</span>
-                                {ADD_BUTTONS.map(({ type, label, icon: Icon }) => (
-                                    <Button key={type} variant="outline" size="sm" onClick={() => setMessages((list) => [...list, newMessage(type)])}>
-                                        <Icon className="h-4 w-4" />
-                                        {label}
-                                    </Button>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                </div>
-
-                <div className="lg:sticky lg:top-6 self-start space-y-2">
-                    <p className="text-sm font-medium">預覽</p>
-                    <LinePreview accountName={accountName} messages={form.messages} />
-                </div>
-            </div>
+                }
+            />
 
             {dialog === 'send' && (
                 <SendDialog
@@ -338,7 +376,7 @@ function BroadcastEditor({ accountId, accountName, broadcast }: { accountId: str
             >
                 <p>草稿還沒發出去，刪掉不會影響好友。</p>
             </ConfirmDialog>
-        </div>
+        </Shell>
     );
 }
 
@@ -358,163 +396,211 @@ function BroadcastResult({ accountId, accountName, detail }: { accountId: string
             },
         });
 
-    return (
-        <div className="p-6 max-w-6xl mx-auto space-y-4">
-            <BackLink />
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
-                    <h1 className="text-2xl font-bold truncate">{b.name}</h1>
-                    <BroadcastStatusBadge broadcast={b} />
+    const linkColumns = [
+        {
+            title: '網址',
+            key: 'url',
+            render: (_: unknown, l: LinkRow) => (
+                <div className="min-w-0 max-w-[28rem]">
+                    <a href={l.url} target="_blank" rel="noreferrer noopener" className="block truncate">
+                        {l.url}
+                    </a>
+                    <Typography.Text type="secondary" className="text-xs break-all">
+                        {l.shortUrl}
+                    </Typography.Text>
                 </div>
-                <div className="flex flex-wrap gap-2">
+            ),
+        },
+        { title: '點擊', key: 'clicks', align: 'right' as const, render: (_: unknown, l: LinkRow) => <span className="tabular-nums">{formatNumber(l.clicks)}</span> },
+        ...(b.clickTag
+            ? [{ title: '人數', key: 'clickers', align: 'right' as const, render: (_: unknown, l: LinkRow) => <span className="tabular-nums">{formatNumber(l.clickers)}</span> }]
+            : []),
+        {
+            title: '最後一次',
+            key: 'last',
+            render: (_: unknown, l: LinkRow) => (
+                <Typography.Text type="secondary" className="whitespace-nowrap">
+                    {formatDateTime(l.lastClickedAt)}
+                </Typography.Text>
+            ),
+        },
+    ];
+
+    return (
+        <Shell
+            title={
+                <Flex wrap align="center" gap={8} className="min-w-0">
+                    <span className="min-w-0 break-words">{b.name}</span>
+                    <BroadcastStatusBadge broadcast={b} />
+                </Flex>
+            }
+            extra={
+                <>
                     {b.status === 'Scheduled' && (
-                        <Button variant="outline" size="sm" onClick={() => setDialog('cancel')}>
-                            <XCircle className="h-4 w-4" />
+                        <Button icon={<XCircle size={16} />} onClick={() => setDialog('cancel')}>
                             取消預約
                         </Button>
                     )}
-                    <Button variant="outline" size="sm" disabled={actions.duplicate.isPending} onClick={duplicate}>
-                        <Copy className="h-4 w-4" />
+                    <Button icon={<Copy size={16} />} loading={actions.duplicate.isPending} onClick={duplicate}>
                         複製成新草稿
                     </Button>
                     {(b.status === 'Sent' || b.status === 'Failed') && (
-                        <Button variant="ghost" size="sm" onClick={() => setDialog('delete')}>
-                            <Trash2 className="h-4 w-4" />
+                        <Button danger type="text" icon={<Trash2 size={16} />} onClick={() => setDialog('delete')}>
                             刪除紀錄
                         </Button>
                     )}
-                </div>
-            </div>
-
-            <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-                <div className="space-y-6 min-w-0">
-                    {b.status === 'Scheduled' && (
-                        <Notice tone="info">
-                            會在 <span className="font-medium">{formatDateTime(b.scheduledAt)}</span> 自動發送給{audienceText(b)}。要修改內容，請先「取消預約」（會變回草稿）。
-                        </Notice>
-                    )}
-                    {b.status === 'Sending' && (
-                        <Notice tone="info">
-                            <span className="inline-flex items-center gap-2">
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                                正在發送{detail.batches > 1 && `（第 ${detail.batchesDone} / ${detail.batches} 批，每批最多 500 位）`}
-                                {b.lastError && `：${b.lastError}`}
-                            </span>
-                        </Notice>
-                    )}
-                    {b.lastError && b.status !== 'Sending' && (
-                        <Notice tone={b.status === 'Failed' ? 'error' : 'warning'}>
-                            {b.status === 'Failed' ? '沒有發送成功：' : `有 ${formatNumber(b.failedCount)} 位沒送到：`}
-                            {b.lastError}
-                        </Notice>
-                    )}
-
-                    {b.status !== 'Scheduled' && (
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                            <Stat label="收件人" value={formatNumber(b.recipientCount)} note={b.audience === 'All' ? '名單上的追蹤中好友' : '發送當下符合分眾的人'} />
-                            <Stat label="已送出" value={formatNumber(b.sentCount)} />
-                            <Stat label="沒送出" value={formatNumber(b.failedCount)} />
-                            <Stat
-                                label="點擊"
-                                value={b.trackClicks ? formatNumber(b.clicks) : '—'}
-                                note={
-                                    !b.trackClicks
-                                        ? '這則沒有追蹤點擊'
-                                        : b.clickers > 0
-                                            ? `${formatNumber(b.clickers)} 位點過（${clickRate(b.clickers, b.sentCount)}）`
-                                            : `點擊率 ${clickRate(b.clicks, b.sentCount)}`
+                </>
+            }
+        >
+            <TwoColumns
+                main={
+                    <>
+                        {b.status === 'Scheduled' && (
+                            <Alert
+                                type="info"
+                                showIcon
+                                title={
+                                    <>
+                                        會在 <span className="font-medium">{formatDateTime(b.scheduledAt)}</span> 自動發送給{audienceText(b)}。要修改內容，請先「取消預約」（會變回草稿）。
+                                    </>
                                 }
                             />
-                        </div>
-                    )}
-
-                    <Card>
-                        <CardHeader className="pb-3">
-                            <CardTitle className="text-base">發送資訊</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <dl className="grid grid-cols-[6rem_1fr] gap-y-2 text-sm">
-                                <dt className="text-muted-foreground">對象</dt>
-                                <dd>{audienceText(b)}</dd>
-                                {b.clickTag && (
+                        )}
+                        {b.status === 'Sending' && (
+                            <Alert
+                                type="info"
+                                showIcon
+                                icon={<Spin size="small" />}
+                                title={
                                     <>
-                                        <dt className="text-muted-foreground">點了就貼</dt>
-                                        <dd className="flex flex-wrap items-center gap-2">
-                                            <TagChip tag={b.clickTag} />
-                                            {b.clickers > 0 && (
-                                                <Link to={`/friends?tag=${b.clickTag.id}`} className="text-xs underline underline-offset-2 text-muted-foreground">
-                                                    看有這個標籤的好友
-                                                </Link>
-                                            )}
-                                        </dd>
+                                        正在發送{detail.batches > 1 && `（第 ${detail.batchesDone} / ${detail.batches} 批，每批最多 500 位）`}
+                                        {b.lastError && `：${b.lastError}`}
                                     </>
-                                )}
-                                <dt className="text-muted-foreground">建立</dt>
-                                <dd>
-                                    {formatDateTime(b.createdAt)}
-                                    {b.createdBy && `・${b.createdBy}`}
-                                </dd>
-                                <dt className="text-muted-foreground">{b.status === 'Scheduled' ? '預約時間' : '開始發送'}</dt>
-                                <dd>{formatDateTime(b.status === 'Scheduled' ? b.scheduledAt : b.startedAt)}</dd>
-                                {b.completedAt && (
+                                }
+                            />
+                        )}
+                        {b.lastError && b.status !== 'Sending' && (
+                            <Alert
+                                type={b.status === 'Failed' ? 'error' : 'warning'}
+                                showIcon
+                                title={
                                     <>
-                                        <dt className="text-muted-foreground">完成</dt>
-                                        <dd>{formatDateTime(b.completedAt)}</dd>
+                                        {b.status === 'Failed' ? '沒有發送成功：' : `有 ${formatNumber(b.failedCount)} 位沒送到：`}
+                                        {b.lastError}
                                     </>
-                                )}
-                            </dl>
-                        </CardContent>
-                    </Card>
+                                }
+                            />
+                        )}
 
-                    {b.trackClicks && b.status !== 'Scheduled' && (
-                        <Card>
-                            <CardHeader className="pb-3">
-                                <CardTitle className="text-base">連結點擊</CardTitle>
-                                <CardDescription>
+                        {b.status !== 'Scheduled' && (
+                            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4">
+                                <Stat label="收件人" value={b.recipientCount} note={b.audience === 'All' ? '名單上的追蹤中好友' : '發送當下符合分眾的人'} />
+                                <Stat label="已送出" value={b.sentCount} color="#05A046" />
+                                <Stat label="沒送出" value={b.failedCount} color={b.failedCount > 0 ? '#cf1322' : undefined} />
+                                <Stat
+                                    label="點擊"
+                                    value={b.trackClicks ? b.clicks : null}
+                                    note={
+                                        !b.trackClicks
+                                            ? '這則沒有追蹤點擊'
+                                            : b.clickers > 0
+                                                ? `${formatNumber(b.clickers)} 位點過（${clickRate(b.clickers, b.sentCount)}）`
+                                                : `點擊率 ${clickRate(b.clicks, b.sentCount)}`
+                                    }
+                                />
+                            </div>
+                        )}
+
+                        <Card title="發送資訊">
+                            <Descriptions
+                                column={1}
+                                size="small"
+                                styles={{ label: { width: '6rem' } }}
+                                items={[
+                                    { key: 'audience', label: '對象', children: audienceText(b) },
+                                    ...(b.clickTag
+                                        ? [
+                                            {
+                                                key: 'tag',
+                                                label: '點了就貼',
+                                                children: (
+                                                    <Flex wrap align="center" gap={8}>
+                                                        <TagChip tag={b.clickTag} />
+                                                        {b.clickers > 0 && (
+                                                            <Link to={`/friends?tag=${b.clickTag.id}`} className="text-xs underline underline-offset-2">
+                                                                看有這個標籤的好友
+                                                            </Link>
+                                                        )}
+                                                    </Flex>
+                                                ),
+                                            },
+                                        ]
+                                        : []),
+                                    {
+                                        key: 'created',
+                                        label: '建立',
+                                        children: (
+                                            <>
+                                                {formatDateTime(b.createdAt)}
+                                                {b.createdBy && `・${b.createdBy}`}
+                                            </>
+                                        ),
+                                    },
+                                    {
+                                        key: 'start',
+                                        label: b.status === 'Scheduled' ? '預約時間' : '開始發送',
+                                        children: formatDateTime(b.status === 'Scheduled' ? b.scheduledAt : b.startedAt),
+                                    },
+                                    ...(b.completedAt ? [{ key: 'done', label: '完成', children: formatDateTime(b.completedAt) }] : []),
+                                ]}
+                            />
+                        </Card>
+
+                        {b.trackClicks && b.status !== 'Scheduled' && (
+                            <Card title="連結點擊">
+                                <Typography.Paragraph type="secondary" className="text-sm">
                                     好友每點一次算一次（同一個人點兩次算兩次）；LINE 產生網址預覽時的讀取不算。
                                     {b.clickTag && '「人數」是點過的人（同一個人只算一位；好友把訊息轉傳給別人，別人點了也算在原本那位身上）。'}
-                                </CardDescription>
-                            </CardHeader>
-                            <CardContent>
-                                {detail.links.length === 0 ? (
-                                    <p className="text-sm text-muted-foreground">這則推播裡沒有網址。</p>
-                                ) : (
-                                    <Table>
-                                        <TableHeader>
-                                            <TableRow>
-                                                <TableHead>網址</TableHead>
-                                                <TableHead className="text-right">點擊</TableHead>
-                                                {b.clickTag && <TableHead className="text-right">人數</TableHead>}
-                                                <TableHead>最後一次</TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {detail.links.map((l) => (
-                                                <TableRow key={l.shortUrl}>
-                                                    <TableCell className="max-w-80">
-                                                        <a href={l.url} target="_blank" rel="noreferrer noopener" className="block truncate hover:underline">
-                                                            {l.url}
-                                                        </a>
-                                                        <span className="text-xs text-muted-foreground">{l.shortUrl}</span>
-                                                    </TableCell>
-                                                    <TableCell className="text-right tabular-nums">{formatNumber(l.clicks)}</TableCell>
-                                                    {b.clickTag && <TableCell className="text-right tabular-nums">{formatNumber(l.clickers)}</TableCell>}
-                                                    <TableCell className="text-sm text-muted-foreground whitespace-nowrap">{formatDateTime(l.lastClickedAt)}</TableCell>
-                                                </TableRow>
-                                            ))}
-                                        </TableBody>
-                                    </Table>
-                                )}
-                            </CardContent>
-                        </Card>
-                    )}
-                </div>
-
-                <div className="lg:sticky lg:top-6 self-start space-y-2">
-                    <p className="text-sm font-medium">內容</p>
-                    <LinePreview accountName={accountName} messages={b.messages} />
-                </div>
-            </div>
+                                </Typography.Paragraph>
+                                <ResponsiveTable<LinkRow>
+                                    rowKey="shortUrl"
+                                    size="small"
+                                    columns={linkColumns}
+                                    dataSource={detail.links}
+                                    pagination={false}
+                                    locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="這則推播裡沒有網址。" /> }}
+                                    mobileCard={(l) => (
+                                        <Card size="small">
+                                            <a href={l.url} target="_blank" rel="noreferrer noopener" className="block truncate">
+                                                {l.url}
+                                            </a>
+                                            <Typography.Text type="secondary" className="text-xs break-all">
+                                                {l.shortUrl}
+                                            </Typography.Text>
+                                            <Flex wrap gap={16} className="mt-2 text-sm">
+                                                <span>
+                                                    點擊 <span className="font-medium tabular-nums">{formatNumber(l.clicks)}</span>
+                                                </span>
+                                                {b.clickTag && (
+                                                    <span>
+                                                        人數 <span className="font-medium tabular-nums">{formatNumber(l.clickers)}</span>
+                                                    </span>
+                                                )}
+                                                <Typography.Text type="secondary">最後一次 {formatDateTime(l.lastClickedAt)}</Typography.Text>
+                                            </Flex>
+                                        </Card>
+                                    )}
+                                />
+                            </Card>
+                        )}
+                    </>
+                }
+                side={
+                    <Card title="內容" size="small">
+                        <LinePreview accountName={accountName} messages={b.messages} />
+                    </Card>
+                }
+            />
 
             <ConfirmDialog
                 open={dialog === 'cancel'}
@@ -550,30 +636,26 @@ function BroadcastResult({ accountId, accountName, detail }: { accountId: string
             >
                 <p>好友已經收到的訊息不會被收回，只是這裡的紀錄和點擊數據會一起刪掉，追蹤連結也會失效。</p>
             </ConfirmDialog>
-        </div>
+        </Shell>
     );
 }
 
-function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
-    return (
-        <div className="rounded-lg border bg-card p-3">
-            <p className="text-xs text-muted-foreground">{label}</p>
-            <p className="text-2xl font-semibold tabular-nums mt-0.5">{value}</p>
-            {note && <p className="text-xs text-muted-foreground mt-0.5">{note}</p>}
-        </div>
-    );
-}
+type LinkRow = BroadcastDetail['links'][number];
 
-function Notice({ tone, children }: { tone: 'info' | 'warning' | 'error'; children: ReactNode }) {
-    const styles = {
-        info: 'border-blue-200 bg-blue-50 text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100',
-        warning: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100',
-        error: 'border-red-300 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-100',
-    }[tone];
+function Stat({ label, value, note, color }: { label: string; value: number | null; note?: string; color?: string }) {
     return (
-        <div className={`flex gap-2 rounded-md border p-3 text-sm ${styles}`}>
-            {tone !== 'info' && <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />}
-            <div>{children}</div>
-        </div>
+        <Card size="small" className="h-full">
+            <Statistic
+                title={label}
+                value={value ?? '—'}
+                formatter={(v) => (value == null ? '—' : formatNumber(Number(v)))}
+                styles={{ content: { fontSize: 26, fontWeight: 600, color } }}
+            />
+            {note && (
+                <Typography.Text type="secondary" className="block text-xs mt-1">
+                    {note}
+                </Typography.Text>
+            )}
+        </Card>
     );
 }

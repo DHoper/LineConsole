@@ -1,11 +1,4 @@
-import { Input } from "@/components/ui/input";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select";
+import { Input, Select } from "antd";
 
 import { MenuAction } from "../../types";
 
@@ -37,18 +30,20 @@ export function ActionSelector({ value, onChange }: Props) {
 
     return (
         <div className="space-y-2">
-            <Select value={value.type} onValueChange={handleTypeChange}>
-                <SelectTrigger>
-                    <SelectValue placeholder="請選擇動作類型" />
-                </SelectTrigger>
-                <SelectContent>
-                    <SelectItem value="none">無動作</SelectItem>
-                    <SelectItem value="message">傳送文字</SelectItem>
-                    <SelectItem value="uri">開啟網址</SelectItem>
-                    <SelectItem value="richmenuswitch">切換選單</SelectItem>
-                    <SelectItem value="postback">Postback</SelectItem>
-                </SelectContent>
-            </Select>
+            <Select<MenuAction["type"]>
+                className="w-full"
+                value={value.type}
+                onChange={handleTypeChange}
+                placeholder="請選擇動作類型"
+                virtual={false}
+                options={[
+                    { value: "none", label: "無動作" },
+                    { value: "message", label: "傳送文字" },
+                    { value: "uri", label: "開啟網址" },
+                    { value: "richmenuswitch", label: "切換選單" },
+                    { value: "postback", label: "Postback" },
+                ]}
+            />
 
             {value.type === "message" && (
                 <Input

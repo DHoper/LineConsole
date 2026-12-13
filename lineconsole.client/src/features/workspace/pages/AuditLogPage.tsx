@@ -1,13 +1,46 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Alert, Button, Card, Empty, Flex, Typography } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { ChevronLeft, ChevronRight, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 
-import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import Page from '@/components/Page';
+import ResponsiveTable from '@/components/ResponsiveTable';
 import { useAuth } from '@/features/auth/stores/useAuth';
 
-import { useAuditLogs } from '../api/workspaceAPI';
+import { type AuditLog, useAuditLogs } from '../api/workspaceAPI';
 
 const timeFormat = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'short', timeStyle: 'short' });
+
+const columns: ColumnsType<AuditLog> = [
+    {
+        title: '時間',
+        key: 'createdAt',
+        width: 170,
+        render: (_, l) => <Typography.Text type="secondary" className="whitespace-nowrap">{timeFormat.format(new Date(l.createdAt))}</Typography.Text>,
+    },
+    { title: '操作', dataIndex: 'actionName', key: 'actionName', width: 150, render: (v: string) => <span className="font-medium">{v}</span> },
+    {
+        title: '對象',
+        key: 'target',
+        render: (_, l) => (
+            <span className="break-words">
+                {l.target}
+                {l.detail && <Typography.Text type="secondary" className="ml-1">（{l.detail}）</Typography.Text>}
+            </span>
+        ),
+    },
+    { title: '操作的人', key: 'actor', width: 220, render: (_, l) => <span className="break-all">{l.actorEmail ?? '系統'}</span> },
+    {
+        title: 'IP',
+        key: 'ip',
+        width: 128,
+        render: (_, l) => (
+            <Typography.Text type="secondary" className="font-mono text-xs">
+                {l.ipAddress ?? '-'}
+            </Typography.Text>
+        ),
+    },
+];
 
 /** 操作紀錄：誰、什麼時候、從哪個 IP、做了什麼（管理員以上看得到） */
 export default function AuditLogPage() {
@@ -18,68 +51,57 @@ export default function AuditLogPage() {
     const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
     return (
-        <div className="p-6 space-y-6 max-w-5xl mx-auto">
-            <div>
-                <h1 className="text-2xl font-bold">操作紀錄</h1>
-                <p className="text-sm text-muted-foreground mt-1">店家裡重要的操作都會記下來：綁定帳號、邀請或移除成員、改角色…</p>
-            </div>
-
+        <Page title="操作紀錄" description="店家裡重要的操作都會記下來：綁定帳號、邀請或移除成員、改角色…" width="wide">
             {!allowed ? (
-                <p className="rounded-lg border bg-white p-6 text-sm text-muted-foreground">操作紀錄只有管理員以上看得到。</p>
+                <Alert type="info" showIcon icon={<ShieldCheck size={18} />} title="操作紀錄只有管理員以上看得到。" />
             ) : (
-                <>
-                    <div className="rounded-lg border bg-white">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead className="w-40">時間</TableHead>
-                                    <TableHead>操作</TableHead>
-                                    <TableHead>對象</TableHead>
-                                    <TableHead>操作的人</TableHead>
-                                    <TableHead className="w-32">IP</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {isLoading && (
-                                    <TableRow>
-                                        <TableCell colSpan={5} className="text-muted-foreground">載入中...</TableCell>
-                                    </TableRow>
-                                )}
-                                {data?.items.length === 0 && (
-                                    <TableRow>
-                                        <TableCell colSpan={5} className="text-muted-foreground">還沒有紀錄</TableCell>
-                                    </TableRow>
-                                )}
-                                {data?.items.map((l) => (
-                                    <TableRow key={l.id}>
-                                        <TableCell className="text-sm text-muted-foreground">{timeFormat.format(new Date(l.createdAt))}</TableCell>
-                                        <TableCell className="font-medium">{l.actionName}</TableCell>
-                                        <TableCell className="text-sm">
+                <Card
+                    title="最近的操作"
+                    extra={data && <Typography.Text type="secondary" className="text-xs">共 {data.total} 筆</Typography.Text>}
+                    styles={{ body: { padding: 0 } }}
+                >
+                    <div className="p-3 md:p-0">
+                        <ResponsiveTable<AuditLog>
+                            rowKey="id"
+                            columns={columns}
+                            dataSource={data?.items ?? []}
+                            loading={isLoading}
+                            pagination={false}
+                            tableLayout="fixed"
+                            scroll={{ x: 960 }}
+                            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="還沒有紀錄" /> }}
+                            mobileCard={(l) => (
+                                <Card size="small">
+                                    <Flex justify="space-between" align="start" gap={8}>
+                                        <span className="font-medium">{l.actionName}</span>
+                                        <Typography.Text type="secondary" className="text-xs shrink-0">
+                                            {timeFormat.format(new Date(l.createdAt))}
+                                        </Typography.Text>
+                                    </Flex>
+                                    {(l.target || l.detail) && (
+                                        <div className="mt-1 text-sm break-words">
                                             {l.target}
-                                            {l.detail && <span className="ml-1 text-muted-foreground">（{l.detail}）</span>}
-                                        </TableCell>
-                                        <TableCell className="text-sm">{l.actorEmail ?? '系統'}</TableCell>
-                                        <TableCell className="text-xs font-mono text-muted-foreground">{l.ipAddress ?? '-'}</TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
+                                            {l.detail && <Typography.Text type="secondary" className="ml-1">（{l.detail}）</Typography.Text>}
+                                        </div>
+                                    )}
+                                    <Typography.Text type="secondary" className="mt-2 block text-xs break-all">
+                                        {l.actorEmail ?? '系統'}・IP {l.ipAddress ?? '-'}
+                                    </Typography.Text>
+                                </Card>
+                            )}
+                        />
                     </div>
                     {pages > 1 && (
-                        <div className="flex items-center justify-end gap-2 text-sm">
-                            <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} aria-label="上一頁">
-                                <ChevronLeft className="w-4 h-4" />
-                            </Button>
+                        <Flex justify="end" align="center" gap={8} className="border-t border-gray-100 px-4 py-3 text-sm">
+                            <Button size="small" icon={<ChevronLeft size={16} />} disabled={page <= 1} onClick={() => setPage((p) => p - 1)} aria-label="上一頁" />
                             <span>
                                 {page} / {pages}
                             </span>
-                            <Button size="sm" variant="outline" disabled={page >= pages} onClick={() => setPage((p) => p + 1)} aria-label="下一頁">
-                                <ChevronRight className="w-4 h-4" />
-                            </Button>
-                        </div>
+                            <Button size="small" icon={<ChevronRight size={16} />} disabled={page >= pages} onClick={() => setPage((p) => p + 1)} aria-label="下一頁" />
+                        </Flex>
                     )}
-                </>
+                </Card>
             )}
-        </div>
+        </Page>
     );
 }

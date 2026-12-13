@@ -1,16 +1,16 @@
 import { yupResolver } from '@hookform/resolvers/yup';
+import { Alert, Avatar, Button, Card, Flex, Form, Input, Modal, Typography } from 'antd';
+import { KeyRound, LogOut } from 'lucide-react';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
-import { toast } from 'sonner';
 import * as yup from 'yup';
 
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import Page from '@/components/Page';
 import { authAPI } from '@/features/auth/api/authAPI';
 import { useAuth } from '@/features/auth/stores/useAuth';
+import { brandGreen } from '@/libs/ui/theme';
+import { toast } from '@/libs/ui/toast';
 
 import { passwordRule } from '../utils';
 
@@ -20,12 +20,19 @@ const schema = yup.object({
     confirmPassword: yup.string().oneOf([yup.ref('newPassword')], '兩次輸入的密碼不一樣').required('請再輸入一次新密碼'),
 });
 
+const labels = { currentPassword: '目前的密碼', newPassword: '新密碼（至少 8 個字元，要有數字）', confirmPassword: '再輸入一次新密碼' } as const;
+
 /** 個人帳號設定：改密碼、登出所有裝置 */
 export default function AccountSettingsPage() {
     const navigate = useNavigate();
     const { user, signedIn, logout } = useAuth();
     const [confirmEverywhere, setConfirmEverywhere] = useState(false);
-    const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm({ resolver: yupResolver(schema), mode: 'onTouched' });
+    const {
+        control,
+        handleSubmit,
+        reset,
+        formState: { errors, isSubmitting },
+    } = useForm({ resolver: yupResolver(schema), mode: 'onTouched', defaultValues: { currentPassword: '', newPassword: '', confirmPassword: '' } });
 
     const onSubmit = async (form: { currentPassword: string; newPassword: string }) => {
         try {
@@ -46,50 +53,85 @@ export default function AccountSettingsPage() {
     };
 
     return (
-        <div className="p-6 space-y-6 max-w-2xl mx-auto">
-            <div>
-                <h1 className="text-2xl font-bold">帳號設定</h1>
-                <p className="text-sm text-muted-foreground mt-1">
-                    {user?.displayName}・{user?.email}
-                </p>
-            </div>
+        <Page title="帳號設定" description="你自己的登入資料：改密碼、把所有裝置登出" width="narrow">
+            <Card>
+                <Flex align="center" gap={16}>
+                    <Avatar size={56} style={{ background: brandGreen, flexShrink: 0 }}>
+                        {user?.displayName?.slice(0, 1) ?? '?'}
+                    </Avatar>
+                    <div className="min-w-0">
+                        <Typography.Text strong className="block text-base">
+                            {user?.displayName}
+                        </Typography.Text>
+                        <Typography.Text type="secondary" className="block break-all">
+                            {user?.email}
+                        </Typography.Text>
+                    </div>
+                </Flex>
+            </Card>
 
-            <section className="rounded-lg border bg-white p-6 space-y-4">
-                <h2 className="font-semibold">修改密碼</h2>
-                <form onSubmit={handleSubmit(onSubmit)} className="space-y-3 max-w-sm">
+            <Card
+                title={
+                    <span className="inline-flex items-center gap-2">
+                        <KeyRound size={18} />
+                        修改密碼
+                    </span>
+                }
+            >
+                <Form layout="vertical" onFinish={() => handleSubmit(onSubmit)()} disabled={isSubmitting} requiredMark={false} className="max-w-md">
                     {(['currentPassword', 'newPassword', 'confirmPassword'] as const).map((name) => (
-                        <div key={name} className="space-y-1.5">
-                            <Label htmlFor={name}>{{ currentPassword: '目前的密碼', newPassword: '新密碼（至少 8 個字元，要有數字）', confirmPassword: '再輸入一次新密碼' }[name]}</Label>
-                            <Input id={name} type="password" autoComplete={name === 'currentPassword' ? 'current-password' : 'new-password'} {...register(name)} disabled={isSubmitting} />
-                            <p className="text-xs text-destructive min-h-[16px]">{errors[name]?.message ?? ' '}</p>
-                        </div>
+                        <Form.Item key={name} label={labels[name]} htmlFor={name} validateStatus={errors[name] ? 'error' : undefined} help={errors[name]?.message}>
+                            <Controller
+                                name={name}
+                                control={control}
+                                render={({ field }) => (
+                                    <Input.Password {...field} id={name} autoComplete={name === 'currentPassword' ? 'current-password' : 'new-password'} />
+                                )}
+                            />
+                        </Form.Item>
                     ))}
-                    <Button type="submit" disabled={isSubmitting}>
+                    <Alert type="info" showIcon className="mb-4" title="改好之後，其他裝置都會被登出，要用新密碼重新登入。" />
+                    <Button type="primary" htmlType="submit" loading={isSubmitting}>
                         {isSubmitting ? '更新中...' : '更新密碼'}
                     </Button>
-                </form>
-            </section>
+                </Form>
+            </Card>
 
-            <section className="rounded-lg border bg-white p-6 space-y-3">
-                <h2 className="font-semibold">登出所有裝置</h2>
-                <p className="text-sm text-muted-foreground">手機或電腦遺失、或在別人的電腦登入忘了登出時使用。所有裝置（包含這台）都要重新登入。</p>
-                <Button variant="outline" onClick={() => setConfirmEverywhere(true)}>
-                    登出所有裝置
-                </Button>
-            </section>
+            <Card
+                title={
+                    <span className="inline-flex items-center gap-2">
+                        <LogOut size={18} />
+                        登出所有裝置
+                    </span>
+                }
+            >
+                <Flex vertical align="start" gap={16}>
+                    <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
+                        手機或電腦遺失、或在別人的電腦登入忘了登出時使用。所有裝置（包含這台）都要重新登入。
+                    </Typography.Paragraph>
+                    <Button danger onClick={() => setConfirmEverywhere(true)}>
+                        登出所有裝置
+                    </Button>
+                </Flex>
+            </Card>
 
-            <Dialog open={confirmEverywhere} onOpenChange={setConfirmEverywhere}>
-                <DialogContent className="max-w-md">
-                    <DialogHeader>
-                        <DialogTitle>登出所有裝置？</DialogTitle>
-                    </DialogHeader>
-                    <p className="text-sm text-muted-foreground">包含現在這台，所有地方都要重新登入。</p>
-                    <div className="flex justify-end gap-2">
-                        <Button variant="outline" onClick={() => setConfirmEverywhere(false)}>取消</Button>
-                        <Button variant="destructive" onClick={signOutEverywhere}>登出所有裝置</Button>
-                    </div>
-                </DialogContent>
-            </Dialog>
-        </div>
+            <Modal
+                open={confirmEverywhere}
+                title="登出所有裝置？"
+                onCancel={() => setConfirmEverywhere(false)}
+                footer={
+                    <Flex justify="end" gap={8} wrap>
+                        <Button onClick={() => setConfirmEverywhere(false)} autoInsertSpace={false}>
+                            取消
+                        </Button>
+                        <Button type="primary" danger onClick={signOutEverywhere}>
+                            登出所有裝置
+                        </Button>
+                    </Flex>
+                }
+            >
+                <Typography.Paragraph type="secondary">包含現在這台，所有地方都要重新登入。</Typography.Paragraph>
+            </Modal>
+        </Page>
     );
 }

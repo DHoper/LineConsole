@@ -8,25 +8,39 @@ import { imageSrc, type MessageItem } from '../api/broadcastsAPI';
  */
 export default function LinePreview({ accountName, messages }: { accountName: string; messages: MessageItem[] }) {
     return (
-        <div className="rounded-xl overflow-hidden border shadow-sm" aria-label="LINE 預覽">
-            <div className="bg-[#2f3a4d] text-white text-sm px-4 py-2.5 font-medium truncate">{accountName}</div>
-            <div className="bg-[#8cabd9] dark:bg-[#3b4f6e] p-3 space-y-2 min-h-72">
-                {messages.length === 0 && <p className="text-center text-xs text-white/80 py-10">還沒有訊息內容</p>}
-                {messages.map((m, i) => (
-                    <div key={i} className="flex items-start gap-2">
-                        {i === 0 ? (
-                            <div className="h-8 w-8 shrink-0 rounded-full bg-white/90 flex items-center justify-center text-xs font-bold text-[#06c755]">
-                                {accountName.slice(0, 1)}
-                            </div>
-                        ) : (
-                            <div className="w-8 shrink-0" />
-                        )}
-                        <div className="min-w-0">
-                            {i === 0 && <p className="text-[11px] text-white/90 mb-0.5">{accountName}</p>}
-                            <Bubble m={m} />
-                        </div>
+        <div className="mx-auto w-full max-w-[340px] rounded-[2rem] bg-[#1f2329] p-2 shadow-lg" aria-label="LINE 預覽">
+            <div className="overflow-hidden rounded-[1.5rem]">
+                <div className="bg-[#2f3a4d] text-white">
+                    <div className="flex justify-center pt-1.5">
+                        <div className="h-1.5 w-16 rounded-full bg-white/25" />
                     </div>
-                ))}
+                    <div className="flex items-center gap-2 px-4 pb-2.5 pt-1.5 text-sm font-medium">
+                        <span className="text-white/70">‹</span>
+                        <span className="truncate">{accountName}</span>
+                    </div>
+                </div>
+                <div className="bg-[#8cabd9] dark:bg-[#3b4f6e] p-3 space-y-2 min-h-80 max-h-[70vh] overflow-y-auto">
+                    {messages.length === 0 && <p className="text-center text-xs text-white/80 py-10">還沒有訊息內容</p>}
+                    {messages.map((m, i) => (
+                        <div key={i} className="flex items-start gap-2">
+                            {i === 0 ? (
+                                <div className="h-8 w-8 shrink-0 rounded-full bg-white/90 flex items-center justify-center text-xs font-bold text-[#06c755]">
+                                    {accountName.slice(0, 1)}
+                                </div>
+                            ) : (
+                                <div className="w-8 shrink-0" />
+                            )}
+                            <div className="min-w-0">
+                                {i === 0 && <p className="text-[11px] text-white/90 mb-0.5">{accountName}</p>}
+                                <Bubble m={m} />
+                            </div>
+                        </div>
+                    ))}
+                </div>
+                <div className="flex items-center gap-2 bg-white dark:bg-[#1f2329] px-3 py-2">
+                    <div className="h-7 flex-1 rounded-full bg-black/5 dark:bg-white/10" />
+                    <div className="h-5 w-5 rounded-full bg-black/10 dark:bg-white/15" />
+                </div>
             </div>
         </div>
     );
@@ -36,7 +50,7 @@ function Bubble({ m }: { m: MessageItem }) {
     if (m.type === 'text') {
         const text = m.text?.trim();
         return (
-            <div className="bg-white text-[#111] rounded-2xl rounded-tl-sm px-3 py-2 text-sm max-w-60 whitespace-pre-wrap break-words">
+            <div className="bg-white text-[#111] rounded-2xl rounded-tl-sm px-3 py-2 text-sm max-w-60 shadow-sm whitespace-pre-wrap break-words">
                 {text || <span className="text-gray-400">（文字還沒填）</span>}
             </div>
         );

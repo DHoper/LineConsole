@@ -1,14 +1,9 @@
-import { Loader2 } from 'lucide-react';
+import { Button, Card, Flex, Switch, Tag } from 'antd';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { type MessageItem, newMessage } from '@/features/broadcasts/api/broadcastsAPI';
 import LinePreview from '@/features/broadcasts/components/LinePreview';
+import { toast } from '@/libs/ui/toast';
 
 import { type AutoReplySettings, type BusinessHours, useAutoReplyActions } from '../api/autoReplyAPI';
 import { toSaved } from './businessHours';
@@ -34,51 +29,37 @@ export default function AwayTab({ accountId, accountName, settings }: Props) {
         saveAway.mutate({ enabled, messages, hours: toSaved(hours) }, { onSuccess: () => toast.success('已儲存營業時間和休息時間的回覆') });
 
     return (
-        <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-            <div className="space-y-4">
-                <Card>
-                    <CardHeader>
-                        <div className="flex flex-wrap items-center gap-2">
-                            <CardTitle className="text-base">營業時間</CardTitle>
-                            <Badge variant="outline" className={settings.openNow ? 'border-green-300 text-green-700 dark:text-green-300' : ''}>
-                                現在{settings.openNow ? '營業中' : '休息中'}
-                            </Badge>
-                        </div>
-                        <CardDescription>目前設定：{settings.hoursSummary}（台灣時間）。AI 客服回答「幾點開」也會用這裡的時間。</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <BusinessHoursEditor value={hours} onChange={setHours} />
-                    </CardContent>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px] md:gap-6">
+            <div className="min-w-0 space-y-4">
+                <Card title="營業時間" extra={<Tag color={settings.openNow ? 'green' : 'default'}>現在{settings.openNow ? '營業中' : '休息中'}</Tag>}>
+                    <p className="mb-4 text-sm text-gray-500">目前設定：{settings.hoursSummary}（台灣時間）。AI 客服回答「幾點開」也會用這裡的時間。</p>
+                    <BusinessHoursEditor value={hours} onChange={setHours} />
                 </Card>
 
-                <Card>
-                    <CardHeader className="flex flex-row items-start justify-between gap-4">
-                        <div className="space-y-1.5">
-                            <CardTitle className="text-base">
-                                <Label htmlFor="away-enabled">休息時間自動回覆</Label>
-                            </CardTitle>
-                            <CardDescription>
-                                休息時間有人傳訊息、而且沒有關鍵字回覆或 AI 回答時，傳這些訊息讓客人知道你看到了。同一位客人 3 小時內只回一次，不會一直洗版。
-                            </CardDescription>
-                        </div>
-                        <Switch id="away-enabled" checked={enabled} onCheckedChange={setEnabled} />
-                    </CardHeader>
-                    <CardContent>
-                        <MessageList accountId={accountId} value={messages} onChange={setMessages} />
-                    </CardContent>
+                <Card
+                    title={<label htmlFor="away-enabled">休息時間自動回覆</label>}
+                    extra={
+                        <Flex align="center" gap={8}>
+                            <span className="text-sm text-gray-500">{enabled ? '開啟' : '關閉'}</span>
+                            <Switch id="away-enabled" checked={enabled} onChange={setEnabled} />
+                        </Flex>
+                    }
+                >
+                    <p className="mb-4 text-sm text-gray-500">
+                        休息時間有人傳訊息、而且沒有關鍵字回覆或 AI 回答時，傳這些訊息讓客人知道你看到了。同一位客人 3 小時內只回一次，不會一直洗版。
+                    </p>
+                    <MessageList accountId={accountId} value={messages} onChange={setMessages} />
                 </Card>
 
-                <div className="flex justify-end">
-                    <Button onClick={save} disabled={saveAway.isPending}>
-                        {saveAway.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                <Flex justify="end">
+                    <Button type="primary" autoInsertSpace={false} onClick={save} loading={saveAway.isPending}>
                         儲存
                     </Button>
-                </div>
+                </Flex>
             </div>
-            <div className="lg:sticky lg:top-6 self-start space-y-2">
-                <p className="text-sm font-medium">預覽</p>
+            <Card title="預覽" size="small" className="self-start lg:sticky lg:top-6">
                 <LinePreview accountName={accountName} messages={messages} />
-            </div>
+            </Card>
         </div>
     );
 }

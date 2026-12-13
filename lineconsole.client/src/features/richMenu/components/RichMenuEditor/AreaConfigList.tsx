@@ -1,15 +1,14 @@
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+import { Card, Form, Input, Select, Typography } from "antd";
 
 import type { MenuAction, MenuArea } from "../../types";
+
+const ACTION_OPTIONS: { value: MenuAction["type"]; label: string }[] = [
+    { value: "none", label: "無動作" },
+    { value: "message", label: "傳送訊息" },
+    { value: "uri", label: "開啟網址" },
+    { value: "richmenuswitch", label: "切換選單" },
+    { value: "postback", label: "Postback" },
+];
 
 interface Props {
   areas: MenuArea[];
@@ -45,103 +44,84 @@ export function AreaConfigList({ areas, onUpdate }: Props) {
     };
 
     return (
-        <div className="space-y-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {areas.map((area, idx) => (
-                <div
+                <Card
                     key={`${area.bounds.x}-${area.bounds.y}-${idx}`}
-                    className="border bg-white p-6 rounded-md shadow-sm space-y-4"
+                    data-testid="area-config"
+                    size="small"
+                    type="inner"
+                    title={
+                        <Typography.Title level={5} style={{ margin: 0, color: "inherit" }}>
+                            分割區塊 {idx + 1}
+                        </Typography.Title>
+                    }
+                    extra={
+                        <Typography.Text type="secondary" className="text-xs">
+                            ({area.bounds.x}, {area.bounds.y}) {area.bounds.width}×{area.bounds.height}
+                        </Typography.Text>
+                    }
                 >
-                    <div className="flex items-center justify-between">
-                        <h3 className="text-base font-semibold text-primary">
-              分割區塊 {idx + 1}
-                        </h3>
-                        <span className="text-sm text-muted-foreground">
-              座標：({area.bounds.x}, {area.bounds.y}) - {area.bounds.width} ×{" "}
-                            {area.bounds.height}
-                        </span>
-                    </div>
-
-                    {/* 動作選擇 */}
-                    <div>
-                        <Label className="mb-1 block">動作類型</Label>
-                        <Select
-                            value={area.action.type}
-                            onValueChange={(value: MenuAction["type"]) =>
-                                handleTypeChange(idx, value)
-                            }
-                        >
-                            <SelectTrigger>
-                                <SelectValue placeholder="請選擇動作" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="none">無動作</SelectItem>
-                                <SelectItem value="message">傳送訊息</SelectItem>
-                                <SelectItem value="uri">開啟網址</SelectItem>
-                                <SelectItem value="richmenuswitch">切換選單</SelectItem>
-                                <SelectItem value="postback">Postback</SelectItem>
-                            </SelectContent>
-                        </Select>
-                    </div>
-
-                    {/* 動作參數欄位 */}
-                    {area.action.type === "message" && (
-                        <div>
-                            <Label className="mb-1 block">訊息內容</Label>
-                            <Textarea
-                                placeholder="請輸入要傳送的訊息"
-                                value={area.action.text ?? ""}
-                                onChange={(e) =>
-                                    onUpdate(idx, { ...area.action, text: e.target.value })
-                                }
+                    <Form layout="vertical" component="div">
+                        {/* 動作選擇 */}
+                        <Form.Item label="動作類型" htmlFor={`area-${idx}-type`} style={{ marginBottom: area.action.type === "none" ? 0 : 12 }}>
+                            <Select<MenuAction["type"]>
+                                id={`area-${idx}-type`}
+                                value={area.action.type}
+                                onChange={(value) => handleTypeChange(idx, value)}
+                                placeholder="請選擇動作"
+                                virtual={false}
+                                options={ACTION_OPTIONS}
                             />
-                        </div>
-                    )}
+                        </Form.Item>
 
-                    {area.action.type === "uri" && (
-                        <div>
-                            <Label className="mb-1 block">網址</Label>
-                            <Input
-                                placeholder="https://example.com"
-                                value={area.action.uri ?? ""}
-                                onChange={(e) =>
-                                    onUpdate(idx, { ...area.action, uri: e.target.value })
-                                }
-                            />
-                        </div>
-                    )}
+                        {/* 動作參數欄位 */}
+                        {area.action.type === "message" && (
+                            <Form.Item label="訊息內容" htmlFor={`area-${idx}-text`} style={{ marginBottom: 0 }}>
+                                <Input.TextArea
+                                    id={`area-${idx}-text`}
+                                    placeholder="請輸入要傳送的訊息"
+                                    autoSize={{ minRows: 2, maxRows: 6 }}
+                                    value={area.action.text ?? ""}
+                                    onChange={(e) => onUpdate(idx, { ...area.action, text: e.target.value })}
+                                />
+                            </Form.Item>
+                        )}
 
-                    {area.action.type === "richmenuswitch" && (
-                        <div>
-                            <Label className="mb-1 block">Rich Menu Alias ID</Label>
-                            <Input
-                                placeholder="請輸入 richMenuAliasId"
-                                value={area.action.richMenuAliasId ?? ""}
-                                onChange={(e) =>
-                                    onUpdate(idx, {
-                                        ...area.action,
-                                        richMenuAliasId: e.target.value,
-                                    })
-                                }
-                            />
-                        </div>
-                    )}
+                        {area.action.type === "uri" && (
+                            <Form.Item label="網址" htmlFor={`area-${idx}-uri`} style={{ marginBottom: 0 }}>
+                                <Input
+                                    id={`area-${idx}-uri`}
+                                    placeholder="https://example.com"
+                                    value={area.action.uri ?? ""}
+                                    onChange={(e) => onUpdate(idx, { ...area.action, uri: e.target.value })}
+                                />
+                            </Form.Item>
+                        )}
 
-                    {area.action.type === "postback" && (
-                        <div>
-                            <Label className="mb-1 block">Postback Data</Label>
-                            <Input
-                                placeholder="請輸入 postback data"
-                                value={area.action.data ?? ""}
-                                onChange={(e) =>
-                                    onUpdate(idx, {
-                                        ...area.action,
-                                        data: e.target.value,
-                                    })
-                                }
-                            />
-                        </div>
-                    )}
-                </div>
+                        {area.action.type === "richmenuswitch" && (
+                            <Form.Item label="Rich Menu Alias ID" htmlFor={`area-${idx}-alias`} style={{ marginBottom: 0 }}>
+                                <Input
+                                    id={`area-${idx}-alias`}
+                                    placeholder="請輸入 richMenuAliasId"
+                                    value={area.action.richMenuAliasId ?? ""}
+                                    onChange={(e) => onUpdate(idx, { ...area.action, richMenuAliasId: e.target.value })}
+                                />
+                            </Form.Item>
+                        )}
+
+                        {area.action.type === "postback" && (
+                            <Form.Item label="Postback Data" htmlFor={`area-${idx}-data`} style={{ marginBottom: 0 }}>
+                                <Input
+                                    id={`area-${idx}-data`}
+                                    placeholder="請輸入 postback data"
+                                    value={area.action.data ?? ""}
+                                    onChange={(e) => onUpdate(idx, { ...area.action, data: e.target.value })}
+                                />
+                            </Form.Item>
+                        )}
+                    </Form>
+                </Card>
             ))}
         </div>
     );

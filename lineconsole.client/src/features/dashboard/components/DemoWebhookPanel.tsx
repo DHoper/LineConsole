@@ -1,9 +1,7 @@
+import { Button, Card, Input, Tag, Typography } from 'antd';
 import { CircleCheck, CircleSlash, MessageSquare, MousePointerClick, Repeat, Send, ShieldAlert, UserMinus, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { sendForgedWebhook, type SimulateKind, useSimulateWebhook } from '@/features/friends/api/friendsAPI';
 
 interface LogEntry {
@@ -91,23 +89,23 @@ export default function DemoWebhookPanel({ accountId }: { accountId: string }) {
     };
 
     return (
-        <Card className="gap-4">
-            <CardHeader>
-                <CardTitle className="text-base">模擬 LINE Webhook</CardTitle>
-                <CardDescription>
+        <Card
+            title="模擬 LINE Webhook"
+            extra={<Tag color="processing">展示模式</Tag>}
+            className="h-full"
+        >
+            <div className="flex flex-col gap-4">
+                <Typography.Paragraph type="secondary" className="!mb-0 text-sm">
                     展示模式沒有真的 LINE。按下按鈕由系統扮演 LINE 送出事件：一樣用 Channel Secret 簽章、經過驗簽與去重，存進收件匣後由背景服務更新好友資料。
-                </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
+                </Typography.Paragraph>
+
                 <div className="flex flex-wrap gap-2">
                     {ACTIONS.map(({ kind, label, icon: Icon }) => (
-                        <Button key={kind} variant="outline" size="sm" disabled={simulate.isPending} onClick={() => run(kind)}>
-                            <Icon className="h-4 w-4" />
+                        <Button key={kind} disabled={simulate.isPending} onClick={() => run(kind)} icon={<Icon size={16} />}>
                             {label}
                         </Button>
                     ))}
-                    <Button variant="outline" size="sm" disabled={forging} onClick={forge}>
-                        <ShieldAlert className="h-4 w-4" />
+                    <Button disabled={forging} loading={forging} onClick={forge} icon={<ShieldAlert size={16} />}>
                         送一個偽造簽章的請求
                     </Button>
                 </div>
@@ -119,22 +117,21 @@ export default function DemoWebhookPanel({ accountId }: { accountId: string }) {
                         maxLength={100}
                         placeholder="自己打一句好友傳的話，例如「我想訂位」，試試自動貼標籤"
                         aria-label="好友傳的訊息"
-                        className="h-8"
+                        className="min-w-0 flex-1"
                     />
-                    <Button type="submit" variant="outline" size="sm" disabled={simulate.isPending || !text.trim()}>
-                        <Send className="h-4 w-4" />
+                    <Button htmlType="submit" type="primary" disabled={simulate.isPending || !text.trim()} icon={<Send size={16} />}>
                         送出
                     </Button>
                 </form>
 
                 {log.length > 0 && (
-                    <ul className="divide-y rounded-md border text-sm" aria-live="polite">
+                    <ul className="divide-y rounded-lg border text-sm" aria-live="polite">
                         {log.map((e) => {
                             const Icon = TONE[e.tone].icon;
                             return (
                                 <li key={e.id} className="flex items-start gap-2 px-3 py-2">
                                     <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${TONE[e.tone].className}`} aria-hidden />
-                                    <div className="min-w-0 flex-1">
+                                    <div className="min-w-0 flex-1 break-words">
                                         <div>{e.text}</div>
                                         {e.detail && <div className="truncate font-mono text-xs text-muted-foreground">{e.detail}</div>}
                                     </div>
@@ -144,7 +141,7 @@ export default function DemoWebhookPanel({ accountId }: { accountId: string }) {
                         })}
                     </ul>
                 )}
-            </CardContent>
+            </div>
         </Card>
     );
 }

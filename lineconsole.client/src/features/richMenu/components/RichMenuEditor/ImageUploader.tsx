@@ -1,7 +1,6 @@
+import { Alert, Button, Space, Typography } from "antd";
 import { Upload, X } from "lucide-react";
 import { ChangeEvent, useRef, useState } from "react";
-
-import { Button } from "@/components/ui/button";
 
 interface Props {
     imageUrl: string;
@@ -82,25 +81,10 @@ export function ImageUploader({ imageUrl, setImageUrl, setFile }: Props) {
     };
 
     return (
-        <div className="space-y-2">
-            <div className="flex items-center justify-between">
-                <label className="text-sm font-medium text-gray-700">
-                    圖文選單圖片（建議尺寸：2500x1686 或 2500x843）
-                </label>
-
-                {imageUrl && (
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="text-red-500"
-                        onClick={handleReset}
-                    >
-                        <X className="w-4 h-4 mr-1" />
-                        移除圖片
-                    </Button>
-                )}
-            </div>
+        <div className="space-y-3">
+            <Typography.Text type="secondary" className="block text-sm">
+                圖文選單圖片（建議尺寸：2500x1686 或 2500x843）
+            </Typography.Text>
 
             <input
                 ref={inputRef}
@@ -111,19 +95,28 @@ export function ImageUploader({ imageUrl, setImageUrl, setFile }: Props) {
                 id="richmenu-image-upload"
             />
 
-            <Button
-                type="button"
-                variant="outline"
-                onClick={() => inputRef.current?.click()}
-            >
-                <Upload className="w-4 h-4 mr-2" />
-                {imageUrl ? "重新上傳圖片" : "上傳圖片"}
-            </Button>
+            <Space wrap>
+                <Button
+                    type={imageUrl ? "default" : "primary"}
+                    ghost={!imageUrl}
+                    icon={<Upload size={16} />}
+                    onClick={() => inputRef.current?.click()}
+                >
+                    {imageUrl ? "重新上傳圖片" : "上傳圖片"}
+                </Button>
+                {imageUrl && (
+                    <Button type="text" danger icon={<X size={16} />} onClick={handleReset}>
+                        移除圖片
+                    </Button>
+                )}
+            </Space>
 
             {compressedNotice && originalFileSize !== null && (
-                <p className="text-xs text-yellow-600">
-                    圖片已自動壓縮為低於 1MB（JPG 格式）。原始大小：{formatBytes(originalFileSize)}
-                </p>
+                <Alert
+                    type="warning"
+                    showIcon
+                    title={`圖片已自動壓縮為低於 1MB（JPG 格式）。原始大小：${formatBytes(originalFileSize)}`}
+                />
             )}
         </div>
     );

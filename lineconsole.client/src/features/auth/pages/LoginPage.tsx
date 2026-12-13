@@ -1,14 +1,13 @@
+import { Alert, Button, Divider, Form, Input, Space, Typography } from 'antd';
+import { FlaskConical } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { toast } from 'sonner';
 
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { authAPI } from '@/features/auth/api/authAPI';
 import { useAuth } from '@/features/auth/stores/useAuth';
 import { useSystemInfo } from '@/features/system/api/systemAPI';
 import { errorCodeOf, errorMessageOf } from '@/libs/http/axiosClient';
+import { toast } from '@/libs/ui/toast';
 
 import AuthCard, { DemoOutboxLink } from '../components/AuthCard';
 import { safeNext } from '../utils';
@@ -26,8 +25,7 @@ export default function LoginPage() {
     const { data: system } = useSystemInfo();
     const demo = system?.demoAccount;
 
-    const handleLogin = async (e?: React.FormEvent) => {
-        e?.preventDefault();
+    const handleLogin = async () => {
         if (!email || !password) {
             toast.warning('請填寫 Email 與密碼');
             return;
@@ -57,63 +55,93 @@ export default function LoginPage() {
     return (
         <AuthCard title="登入" subtitle="管理你的 LINE 官方帳號">
             {demo && (
-                <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 space-y-2">
-                    <p className="font-medium">展示模式：不需要 LINE 帳號，用展示帳號登入即可</p>
-                    <p className="font-mono text-xs">
-                        {demo.email} ／ {demo.password}
-                    </p>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        type="button"
-                        onClick={() => {
-                            setEmail(demo.email);
-                            setPassword(demo.password);
-                        }}
-                        disabled={loading}
-                    >
-                        帶入展示帳號
-                    </Button>
-                </div>
+                <Alert
+                    type="warning"
+                    showIcon
+                    icon={<FlaskConical size={18} />}
+                    title="展示模式：不需要 LINE 帳號，用展示帳號登入即可"
+                    description={
+                        <div className="space-y-3 pt-1">
+                            <div className="font-mono text-xs break-all">
+                                {demo.email} ／ {demo.password}
+                            </div>
+                            <div>
+                                <Button
+                                    size="small"
+                                    htmlType="button"
+                                    onClick={() => {
+                                        setEmail(demo.email);
+                                        setPassword(demo.password);
+                                    }}
+                                    disabled={loading}
+                                >
+                                    帶入展示帳號
+                                </Button>
+                            </div>
+                        </div>
+                    }
+                />
             )}
 
             {unconfirmed && (
-                <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 space-y-2">
-                    <p>還沒驗證 Email：請到信箱點驗證連結，再回來登入。</p>
-                    <Button size="sm" variant="outline" type="button" onClick={resend}>
-                        重寄驗證信
-                    </Button>
-                    <DemoOutboxLink email={email} />
-                </div>
+                <Alert
+                    type="info"
+                    showIcon
+                    title="還沒驗證 Email：請到信箱點驗證連結，再回來登入。"
+                    description={
+                        <Space orientation="vertical" size={8} className="w-full pt-1">
+                            <Button size="small" htmlType="button" onClick={resend}>
+                                重寄驗證信
+                            </Button>
+                            <DemoOutboxLink email={email} />
+                        </Space>
+                    }
+                />
             )}
 
-            <form onSubmit={handleLogin} className="space-y-4">
-                <div className="space-y-2">
-                    <Label htmlFor="email">Email</Label>
-                    <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email}
-                        onChange={(e) => setEmail(e.target.value)} disabled={loading} />
-                </div>
-                <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                        <Label htmlFor="password">密碼</Label>
-                        <Link to="/auth/forgot-password" className="text-xs text-primary underline">
-                            忘記密碼？
-                        </Link>
-                    </div>
-                    <Input id="password" type="password" autoComplete="current-password" placeholder="請輸入密碼" value={password}
-                        onChange={(e) => setPassword(e.target.value)} disabled={loading} />
-                </div>
-                <Button type="submit" className="w-full" disabled={loading}>
+            <Form layout="vertical" onFinish={handleLogin} requiredMark={false} disabled={loading}>
+                <Form.Item label="Email" htmlFor="email">
+                    <Input
+                        id="email"
+                        type="email"
+                        size="large"
+                        autoComplete="email"
+                        placeholder="you@example.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                    />
+                </Form.Item>
+                <Form.Item
+                    label="密碼"
+                    htmlFor="password"
+                    extra={
+                        <div className="text-right pt-1">
+                            <Link to="/auth/forgot-password" className="text-xs">
+                                忘記密碼？
+                            </Link>
+                        </div>
+                    }
+                >
+                    <Input.Password
+                        id="password"
+                        size="large"
+                        autoComplete="current-password"
+                        placeholder="請輸入密碼"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                    />
+                </Form.Item>
+                <Button type="primary" htmlType="submit" size="large" block loading={loading} autoInsertSpace={false}>
                     {loading ? '登入中...' : '登入'}
                 </Button>
-            </form>
+            </Form>
 
-            <p className="text-sm text-center text-muted-foreground">
-                還沒有帳號嗎？{' '}
-                <Link to={`/auth/register${params.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`} className="text-primary underline">
-                    免費註冊
-                </Link>
-            </p>
+            <Divider plain style={{ margin: 0 }}>
+                <Typography.Text type="secondary" className="text-sm">
+                    還沒有帳號嗎？{' '}
+                    <Link to={`/auth/register${params.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>免費註冊</Link>
+                </Typography.Text>
+            </Divider>
         </AuthCard>
     );
 }

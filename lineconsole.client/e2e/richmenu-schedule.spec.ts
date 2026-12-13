@@ -6,10 +6,10 @@ import { expect, type Page, test } from '@playwright/test';
 // 2500×1686 的選單圖（展示資料用的同一張）
 const IMAGE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../LineConsole.Infrastructure/Demo/Images/cafe-main.jpg');
 
-/** <input type="datetime-local"> 的格式 */
+/** 排程對話框的日期時間輸入格式（YYYY-MM-DD HH:mm） */
 const localInput = (d: Date) => {
     const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
 async function loginAsDemo(page: Page) {
@@ -25,8 +25,8 @@ test('展示帳號登入 → 建立圖文選單 → 建立排程並看到狀態'
 
     await loginAsDemo(page);
 
-    // 圖文選單頁
-    await page.getByRole('navigation').getByRole('link', { name: '圖文選單', exact: true }).click();
+    // 圖文選單頁（左側選單是 Ant Design 的 Menu，項目是 menuitem）
+    await page.getByRole('navigation', { name: '主選單' }).getByRole('menuitem', { name: '圖文選單', exact: true }).click();
     await expect(page).toHaveURL(/\/rich-menu$/);
     await page.getByRole('button', { name: '新增選單' }).click();
     const editor = page.getByRole('dialog', { name: '新增圖文選單' });
@@ -45,16 +45,23 @@ test('展示帳號登入 → 建立圖文選單 → 建立排程並看到狀態'
 
     // 每個區塊都設定「傳送訊息」
     for (let i = 1; i <= 4; i++) {
-        const area = editor.locator('div.rounded-md').filter({ has: page.getByRole('heading', { name: `分割區塊 ${i}`, exact: true }) });
-        await area.getByRole('combobox').click();
-        await page.getByRole('option', { name: '傳送訊息' }).click();
-        await area.getByPlaceholder('請輸入要傳送的訊息').fill(`按鈕 ${i}`);
+        const area = editor.getByTestId('area-config').filter({ has: page.getByRole('heading', { name: `分割區塊 ${i}`, exact: true }) });
+        const message = area.getByPlaceholder('請輸入要傳送的訊息');
+        // 下拉選單有開合動畫，剛打開時點選項偶爾會沒點到：沒出現訊息欄位就再選一次
+        await expect(async () => {
+            await area.getByRole('combobox').click();
+            await page.getByRole('option', { name: '傳送訊息' }).click({ timeout: 2_000 });
+            await expect(message).toBeVisible({ timeout: 1_000 });
+        }).toPass();
+        // 等下拉選單收起來，下一個區塊打開時才不會同時有兩份選項
+        await expect(page.getByRole('option', { name: '傳送訊息' })).toBeHidden();
+        await message.fill(`按鈕 ${i}`);
     }
 
     // 送出：模擬 LINE 會驗證內容，成功後出現在選單列表
     await editor.getByRole('button', { name: '建立選單' }).click();
     await expect(editor).toBeHidden();
-    const card = page.locator('div.group').filter({ has: page.getByRole('img', { name }) });
+    const card = page.getByTestId('rich-menu-card').filter({ has: page.getByRole('img', { name }) });
     await expect(card).toBeVisible();
 
     // 設定排程。同一個帳號的排程時段不能重疊（展示資料啟動後幾分鐘就有一個週年慶排程），
@@ -63,8 +70,17 @@ test('展示帳號登入 → 建立圖文選單 → 建立排程並看到狀態'
     await page.getByRole('menuitem', { name: '設定排程' }).click();
     const scheduleDialog = page.getByRole('dialog', { name: `排程：${name}` });
     const start = new Date(Date.now() + (2 + (Math.floor(Date.now() / 1000) % 360)) * 86_400_000);
-    await scheduleDialog.getByLabel('開始').fill(localInput(start));
-    await scheduleDialog.getByLabel('結束').fill(localInput(new Date(start.getTime() + 3_600_000)));
+    // 日期時間選擇器：直接打字再按 Enter 確認
+    const startInput = scheduleDialog.getByLabel('開始');
+    await startInput.click();
+    await startInput.fill(localInput(start));
+    await startInput.press('Enter');
+    const endInput = scheduleDialog.getByLabel('結束');
+    await endInput.click();
+    await endInput.fill(localInput(new Date(start.getTime() + 3_600_000)));
+    await endInput.press('Enter');
+    await expect(startInput).toHaveValue(localInput(start));
+    await expect(endInput).toHaveValue(localInput(new Date(start.getTime() + 3_600_000)));
     await scheduleDialog.getByRole('button', { name: '建立排程' }).click();
     await expect(scheduleDialog).toBeHidden();
 

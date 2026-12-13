@@ -1,13 +1,9 @@
-import { Loader2 } from 'lucide-react';
+import { Button, Card, Flex, Switch } from 'antd';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { type MessageItem, newMessage } from '@/features/broadcasts/api/broadcastsAPI';
 import LinePreview from '@/features/broadcasts/components/LinePreview';
+import { toast } from '@/libs/ui/toast';
 
 import { type AutoReplySettings, useAutoReplyActions } from '../api/autoReplyAPI';
 import MessageList from './MessageList';
@@ -30,33 +26,29 @@ export default function WelcomeTab({ accountId, accountName, settings }: Props) 
         saveWelcome.mutate({ enabled, messages }, { onSuccess: () => toast.success(enabled ? '已儲存，新朋友加入時會收到這些訊息' : '已儲存（目前關閉）') });
 
     return (
-        <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-            <div className="space-y-4">
-                <Card>
-                    <CardHeader className="flex flex-row items-start justify-between gap-4">
-                        <div className="space-y-1.5">
-                            <CardTitle className="text-base">
-                                <Label htmlFor="welcome-enabled">加入好友時自動傳</Label>
-                            </CardTitle>
-                            <CardDescription>有人加你好友、或解除封鎖時，馬上收到這些訊息。不算 LINE 的訊息則數。</CardDescription>
-                        </div>
-                        <Switch id="welcome-enabled" checked={enabled} onCheckedChange={setEnabled} />
-                    </CardHeader>
-                    <CardContent>
-                        <MessageList accountId={accountId} value={messages} onChange={setMessages} />
-                    </CardContent>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px] md:gap-6">
+            <div className="min-w-0 space-y-4">
+                <Card
+                    title={<label htmlFor="welcome-enabled">加入好友時自動傳</label>}
+                    extra={
+                        <Flex align="center" gap={8}>
+                            <span className="text-sm text-gray-500">{enabled ? '開啟' : '關閉'}</span>
+                            <Switch id="welcome-enabled" checked={enabled} onChange={setEnabled} />
+                        </Flex>
+                    }
+                >
+                    <p className="mb-4 text-sm text-gray-500">有人加你好友、或解除封鎖時，馬上收到這些訊息。不算 LINE 的訊息則數。</p>
+                    <MessageList accountId={accountId} value={messages} onChange={setMessages} />
                 </Card>
-                <div className="flex justify-end">
-                    <Button onClick={save} disabled={saveWelcome.isPending}>
-                        {saveWelcome.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                <Flex justify="end">
+                    <Button type="primary" autoInsertSpace={false} onClick={save} loading={saveWelcome.isPending}>
                         儲存
                     </Button>
-                </div>
+                </Flex>
             </div>
-            <div className="lg:sticky lg:top-6 self-start space-y-2">
-                <p className="text-sm font-medium">預覽</p>
+            <Card title="預覽" size="small" className="self-start lg:sticky lg:top-6">
                 <LinePreview accountName={accountName} messages={messages} />
-            </div>
+            </Card>
         </div>
     );
 }

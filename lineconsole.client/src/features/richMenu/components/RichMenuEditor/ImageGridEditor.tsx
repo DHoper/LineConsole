@@ -102,7 +102,7 @@ export function ImageGridEditor({
     return (
         <div
             ref={containerRef}
-            className="relative border rounded-md bg-white overflow-hidden"
+            className="relative border border-gray-200 rounded-lg bg-white overflow-hidden cursor-crosshair select-none"
             style={{ aspectRatio: `${width} / ${height}` }}
             onMouseDown={handleMouseDown}
             onMouseMove={handleMouseMove}
@@ -146,6 +146,8 @@ export function ImageGridEditor({
                     }}
                 >
                     <button
+                        type="button"
+                        aria-label={`刪除區塊 ${index + 1}`}
                         className="absolute top-0 right-0 bg-white text-red-600 rounded-bl px-1 py-0.5"
                         onClick={(e) => {
                             e.stopPropagation();

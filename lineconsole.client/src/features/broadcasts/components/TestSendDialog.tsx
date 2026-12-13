@@ -1,11 +1,9 @@
-import { Loader2, Search } from 'lucide-react';
+import { Button, Checkbox, Empty, Flex, Input, Modal, Spin, Tag, Typography } from 'antd';
+import { Search } from 'lucide-react';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { useFriends } from '@/features/friends/api/friendsAPI';
+import { toast } from '@/libs/ui/toast';
 
 import { type MessageItem, useBroadcastActions } from '../api/broadcastsAPI';
 
@@ -37,51 +35,73 @@ export default function TestSendDialog({ accountId, messages, onClose }: { accou
             },
         );
 
+    const items = data?.items ?? [];
+
     return (
-        <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-w-md">
-                <DialogHeader>
-                    <DialogTitle>測試發送</DialogTitle>
-                    <DialogDescription>用目前編輯中的內容，發給幾位好友看看（最多 {MAX} 位）。測試訊息也會用掉 LINE 的訊息則數。</DialogDescription>
-                </DialogHeader>
-
-                <div className="relative">
-                    <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                    <Input className="pl-8" placeholder="搜尋好友名稱" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
-                </div>
-
-                <div className="max-h-72 overflow-y-auto rounded-md border divide-y">
-                    {(data?.items ?? []).map((f) => {
-                        const name = f.displayName || f.lineUserId;
-                        const checked = selected.has(f.id);
-                        return (
-                            <label key={f.id} className="flex items-center gap-3 px-3 py-2 text-sm cursor-pointer hover:bg-muted/50">
-                                <input
-                                    type="checkbox"
-                                    checked={checked}
-                                    disabled={!checked && selected.size >= MAX}
-                                    onChange={() => toggle(f.id, name)}
-                                    aria-label={`選擇 ${name}`}
-                                />
-                                <span className="truncate">{name}</span>
-                            </label>
-                        );
-                    })}
-                    {!isFetching && (data?.items.length ?? 0) === 0 && <p className="p-4 text-center text-sm text-muted-foreground">找不到好友</p>}
-                </div>
-
-                {selected.size > 0 && <p className="text-xs text-muted-foreground truncate">已選：{[...selected.values()].join('、')}</p>}
-
-                <div className="flex justify-end gap-2">
-                    <Button variant="outline" onClick={onClose}>
-                        取消
-                    </Button>
-                    <Button disabled={selected.size === 0 || test.isPending} onClick={send}>
-                        {test.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+        <Modal
+            open
+            title="測試發送"
+            onCancel={onClose}
+            width={{ xs: '100%', sm: 480 }}
+            footer={
+                <Flex wrap justify="end" gap={8}>
+                    <Button onClick={onClose}>取消</Button>
+                    <Button type="primary" loading={test.isPending} disabled={selected.size === 0 || test.isPending} onClick={send}>
                         發送給 {selected.size} 位
                     </Button>
-                </div>
-            </DialogContent>
-        </Dialog>
+                </Flex>
+            }
+        >
+            <div className="space-y-3">
+                <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
+                    用目前編輯中的內容，發給幾位好友看看（最多 {MAX} 位）。測試訊息也會用掉 LINE 的訊息則數。
+                </Typography.Paragraph>
+
+                <Input
+                    allowClear
+                    prefix={<Search size={16} className="text-black/40" />}
+                    placeholder="搜尋好友名稱"
+                    value={keyword}
+                    onChange={(e) => setKeyword(e.target.value)}
+                />
+
+                <Spin spinning={isFetching}>
+                    <div className="max-h-72 overflow-y-auto rounded-lg border border-black/10 dark:border-white/15 divide-y divide-black/5 dark:divide-white/10">
+                        {items.map((f) => {
+                            const name = f.displayName || f.lineUserId;
+                            const checked = selected.has(f.id);
+                            return (
+                                <label key={f.id} className="flex items-center gap-3 px-3 py-2.5 text-sm cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.05]">
+                                    <Checkbox
+                                        checked={checked}
+                                        disabled={!checked && selected.size >= MAX}
+                                        onChange={() => toggle(f.id, name)}
+                                        aria-label={`選擇 ${name}`}
+                                    />
+                                    <span className="truncate">{name}</span>
+                                </label>
+                            );
+                        })}
+                        {!isFetching && items.length === 0 && <Empty className="py-6" image={Empty.PRESENTED_IMAGE_SIMPLE} description="找不到好友" />}
+                        {isFetching && items.length === 0 && <div className="h-24" />}
+                    </div>
+                </Spin>
+
+                {selected.size > 0 && (
+                    <div className="space-y-1">
+                        <Typography.Text type="secondary" className="text-xs">
+                            已選：
+                        </Typography.Text>
+                        <Flex wrap gap={4}>
+                            {[...selected.entries()].map(([id, name]) => (
+                                <Tag key={id} closable onClose={() => toggle(id, name)} style={{ marginInlineEnd: 0 }}>
+                                    {name}
+                                </Tag>
+                            ))}
+                        </Flex>
+                    </div>
+                )}
+            </div>
+        </Modal>
     );
 }

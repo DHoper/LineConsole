@@ -1,18 +1,14 @@
-import { ArrowRight, Pencil, Plus, Trash2, Zap } from 'lucide-react';
+import { Alert, Button, Card, Empty, Flex, Form, Input, Modal, Select, Space, Switch, Tabs, Tag as AntTag, Tooltip, Typography } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { ArrowRight, Pencil, Plus, Tags as TagsIcon, Trash2, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { toast } from 'sonner';
 
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import Page from '@/components/Page';
+import ResponsiveTable from '@/components/ResponsiveTable';
 import { useCurrentAccount } from '@/features/accounts/stores/currentAccount';
 import { formatNumber } from '@/features/friends/utils/format';
+import { toast } from '@/libs/ui/toast';
 import { cn } from '@/libs/ui/utils';
 
 import {
@@ -51,79 +47,110 @@ export default function TagsPage() {
     const account = useCurrentAccount();
     const accountId = account?.id ?? '';
     const { data: tags = [], isLoading } = useTags(accountId);
+    const { data: rules = [] } = useTagRules(accountId);
     const [editing, setEditing] = useState<Tag | 'new' | null>(null);
     const [deleting, setDeleting] = useState<Tag | null>(null);
     const deleteTag = useDeleteTag(accountId);
 
     if (!account) return <NoAccount title="標籤" />;
 
+    const columns: ColumnsType<Tag> = [
+        { title: '標籤', key: 'tag', render: (_, t) => <TagChip tag={t} /> },
+        {
+            title: '好友人數',
+            key: 'friendCount',
+            align: 'right',
+            render: (_, t) => (
+                <Link to={`/friends?tag=${t.id}`} className="tabular-nums">
+                    {formatNumber(t.friendCount)}
+                </Link>
+            ),
+        },
+        { title: '自動貼標規則', key: 'ruleCount', align: 'right', render: (_, t) => <span className="tabular-nums">{t.ruleCount || '—'}</span> },
+        { title: '', key: 'actions', align: 'right', width: 96, render: (_, t) => <TagActions tag={t} onEdit={setEditing} onDelete={setDeleting} /> },
+    ];
+
     return (
-        <div className="p-6 space-y-6 max-w-5xl mx-auto">
-            <div>
-                <h1 className="text-2xl font-bold">標籤</h1>
-                <p className="text-sm text-muted-foreground mt-1">
-                    替好友分類。可以在<Link to="/friends" className="underline underline-offset-2">好友管理</Link>手動貼、用 CSV 匯入，或設定下面的規則自動貼；
-                    貼好後到<Link to="/segments" className="underline underline-offset-2">分眾</Link>組合條件。
-                </p>
-            </div>
-
-            <Card>
-                <CardHeader className="flex flex-row items-start justify-between gap-4">
-                    <div className="space-y-1.5">
-                        <CardTitle className="text-base">標籤列表</CardTitle>
-                        <CardDescription>人數只算目前還在追蹤的好友。</CardDescription>
-                    </div>
-                    <Button size="sm" onClick={() => setEditing('new')}>
-                        <Plus className="h-4 w-4" />
-                        新增標籤
-                    </Button>
-                </CardHeader>
-                <CardContent>
-                    {isLoading ? (
-                        <p className="text-sm text-muted-foreground">載入中...</p>
-                    ) : tags.length === 0 ? (
-                        <p className="py-8 text-center text-sm text-muted-foreground">還沒有標籤。先新增一個，例如「常客」、「VIP」。</p>
-                    ) : (
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>標籤</TableHead>
-                                    <TableHead className="text-right">好友人數</TableHead>
-                                    <TableHead className="text-right">自動貼標規則</TableHead>
-                                    <TableHead className="w-24" />
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {tags.map((t) => (
-                                    <TableRow key={t.id}>
-                                        <TableCell>
-                                            <TagChip tag={t} />
-                                        </TableCell>
-                                        <TableCell className="text-right tabular-nums">
-                                            <Link to={`/friends?tag=${t.id}`} className="underline-offset-2 hover:underline">
-                                                {formatNumber(t.friendCount)}
-                                            </Link>
-                                        </TableCell>
-                                        <TableCell className="text-right tabular-nums">{t.ruleCount || '—'}</TableCell>
-                                        <TableCell>
-                                            <div className="flex justify-end gap-1">
-                                                <Button variant="ghost" size="icon" aria-label={`編輯「${t.name}」`} onClick={() => setEditing(t)}>
-                                                    <Pencil className="h-4 w-4" />
+        <Page
+            title="標籤"
+            description={
+                <>
+                    替好友分類。可以在<Link to="/friends">好友管理</Link>手動貼、用 CSV 匯入，或設定下面的規則自動貼；
+                    貼好後到<Link to="/segments">分眾</Link>組合條件。
+                </>
+            }
+            extra={
+                <Button type="primary" icon={<Plus size={16} />} onClick={() => setEditing('new')}>
+                    新增標籤
+                </Button>
+            }
+        >
+            <Tabs
+                defaultActiveKey="tags"
+                items={[
+                    {
+                        key: 'tags',
+                        label: (
+                            <span className="inline-flex items-center gap-1.5">
+                                <TagsIcon size={16} />
+                                標籤列表
+                                {tags.length > 0 && <AntTag className="!me-0">{tags.length}</AntTag>}
+                            </span>
+                        ),
+                        children: (
+                            <Card title="標籤列表" extra={<Typography.Text type="secondary" className="hidden text-xs sm:inline">人數只算目前還在追蹤的好友。</Typography.Text>}>
+                                <Typography.Paragraph type="secondary" className="!mb-3 text-sm sm:hidden">
+                                    人數只算目前還在追蹤的好友。
+                                </Typography.Paragraph>
+                                <ResponsiveTable<Tag>
+                                    rowKey="id"
+                                    loading={isLoading}
+                                    dataSource={tags}
+                                    columns={columns}
+                                    pagination={tags.length > 20 ? { pageSize: 20 } : false}
+                                    locale={{
+                                        emptyText: (
+                                            <Empty description="還沒有標籤。先新增一個，例如「常客」、「VIP」。" className="py-6">
+                                                <Button type="primary" icon={<Plus size={16} />} onClick={() => setEditing('new')}>
+                                                    新增標籤
                                                 </Button>
-                                                <Button variant="ghost" size="icon" aria-label={`刪除「${t.name}」`} onClick={() => setDeleting(t)}>
-                                                    <Trash2 className="h-4 w-4" />
-                                                </Button>
+                                            </Empty>
+                                        ),
+                                    }}
+                                    mobileCard={(t) => (
+                                        <Card size="small">
+                                            <Flex align="center" justify="space-between" gap={8}>
+                                                <TagChip tag={t} />
+                                                <TagActions tag={t} onEdit={setEditing} onDelete={setDeleting} />
+                                            </Flex>
+                                            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-500">
+                                                <span>
+                                                    好友人數：
+                                                    <Link to={`/friends?tag=${t.id}`} className="tabular-nums">
+                                                        {formatNumber(t.friendCount)}
+                                                    </Link>
+                                                </span>
+                                                <span>自動貼標規則：{t.ruleCount || '—'}</span>
                                             </div>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    )}
-                </CardContent>
-            </Card>
-
-            <RulesCard accountId={accountId} tags={tags} />
+                                        </Card>
+                                    )}
+                                />
+                            </Card>
+                        ),
+                    },
+                    {
+                        key: 'rules',
+                        label: (
+                            <span className="inline-flex items-center gap-1.5">
+                                <Zap size={16} />
+                                自動貼標籤
+                                {rules.length > 0 && <AntTag className="!me-0">{rules.length}</AntTag>}
+                            </span>
+                        ),
+                        children: <RulesCard accountId={accountId} tags={tags} />,
+                    },
+                ]}
+            />
 
             {editing && <TagDialog accountId={accountId} tag={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
 
@@ -144,7 +171,20 @@ export default function TagsPage() {
             >
                 <p>會從所有好友身上拿掉這個標籤{deleting && deleting.ruleCount > 0 && `，${deleting.ruleCount} 條自動貼標規則也會一起刪除`}。刪掉就無法復原。</p>
             </ConfirmDialog>
-        </div>
+        </Page>
+    );
+}
+
+function TagActions({ tag, onEdit, onDelete }: { tag: Tag; onEdit: (t: Tag) => void; onDelete: (t: Tag) => void }) {
+    return (
+        <Space size={4}>
+            <Tooltip title="編輯">
+                <Button type="text" aria-label={`編輯「${tag.name}」`} icon={<Pencil size={16} />} onClick={() => onEdit(tag)} />
+            </Tooltip>
+            <Tooltip title="刪除">
+                <Button type="text" danger aria-label={`刪除「${tag.name}」`} icon={<Trash2 size={16} />} onClick={() => onDelete(tag)} />
+            </Tooltip>
+        </Space>
     );
 }
 
@@ -153,8 +193,7 @@ function TagDialog({ accountId, tag, onClose }: { accountId: string; tag: Tag | 
     const [color, setColor] = useState<TagColor>(tag?.color ?? 'green');
     const save = useSaveTag(accountId);
 
-    const submit = (e: React.FormEvent) => {
-        e.preventDefault();
+    const submit = () => {
         if (!name.trim()) {
             toast.warning('請輸入標籤名稱');
             return;
@@ -171,48 +210,44 @@ function TagDialog({ accountId, tag, onClose }: { accountId: string; tag: Tag | 
     };
 
     return (
-        <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-w-md">
-                <DialogHeader>
-                    <DialogTitle>{tag ? '編輯標籤' : '新增標籤'}</DialogTitle>
-                </DialogHeader>
-                <form onSubmit={submit} className="space-y-4">
-                    <div className="space-y-1.5">
-                        <Label htmlFor="tag-name">名稱</Label>
-                        <Input id="tag-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={30} placeholder="例如：常客" autoFocus />
+        <Modal open title={tag ? '編輯標籤' : '新增標籤'} onCancel={onClose} footer={null} width={{ xs: '100%', sm: 480 }} destroyOnHidden>
+            <Form layout="vertical" onFinish={submit} className="pt-2">
+                <Form.Item label="名稱" htmlFor="tag-name" extra="最多 30 個字，好友看不到標籤。">
+                    <Input id="tag-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={30} showCount placeholder="例如：常客" autoFocus />
+                </Form.Item>
+                <Form.Item label="顏色">
+                    <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label="顏色">
+                        {TAG_COLORS.map((c) => (
+                            <button
+                                key={c}
+                                type="button"
+                                role="radio"
+                                aria-checked={color === c}
+                                aria-label={COLOR_NAMES[c]}
+                                title={COLOR_NAMES[c]}
+                                onClick={() => setColor(c)}
+                                className={cn(
+                                    'h-8 w-8 cursor-pointer rounded-full border-2 border-solid border-white shadow-sm ring-offset-1 dark:border-gray-900',
+                                    SWATCH[c],
+                                    color === c ? 'ring-2 ring-gray-800 dark:ring-gray-100' : 'ring-1 ring-gray-200 dark:ring-gray-700',
+                                )}
+                            />
+                        ))}
                     </div>
-                    <div className="space-y-1.5">
-                        <Label>顏色</Label>
-                        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="顏色">
-                            {TAG_COLORS.map((c) => (
-                                <button
-                                    key={c}
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={color === c}
-                                    aria-label={COLOR_NAMES[c]}
-                                    title={COLOR_NAMES[c]}
-                                    onClick={() => setColor(c)}
-                                    className={cn('h-7 w-7 rounded-full ring-offset-2 ring-offset-background', SWATCH[c], color === c && 'ring-2 ring-foreground')}
-                                />
-                            ))}
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        預覽：
-                        <TagChip tag={{ id: '', name: name.trim() || '標籤名稱', color }} />
-                    </div>
-                    <div className="flex justify-end gap-2">
-                        <Button type="button" variant="outline" onClick={onClose}>
-                            取消
-                        </Button>
-                        <Button type="submit" disabled={save.isPending}>
-                            儲存
-                        </Button>
-                    </div>
-                </form>
-            </DialogContent>
-        </Dialog>
+                </Form.Item>
+                <Form.Item label="預覽">
+                    <TagChip tag={{ id: '', name: name.trim() || '標籤名稱', color }} />
+                </Form.Item>
+                <Flex justify="end" gap={8} wrap>
+                    <Button autoInsertSpace={false} onClick={onClose}>
+                        取消
+                    </Button>
+                    <Button autoInsertSpace={false} type="primary" htmlType="submit" loading={save.isPending}>
+                        儲存
+                    </Button>
+                </Flex>
+            </Form>
+        </Modal>
     );
 }
 
@@ -231,51 +266,83 @@ function RulesCard({ accountId, tags }: { accountId: string; tags: Tag[] }) {
             { onSuccess: () => toast.success(enabled ? '規則已啟用' : '規則已暫停') },
         );
 
+    const ruleText = (r: TagRule) => (
+        <div className={cn('flex min-w-0 flex-wrap items-center gap-2 text-sm', !r.enabled && 'opacity-60')}>
+            <span>{r.description}</span>
+            <ArrowRight size={16} className="shrink-0 text-gray-400" aria-label="就貼上" />
+            <TagChip tag={{ id: r.tagId, name: r.tagName, color: r.tagColor }} />
+        </div>
+    );
+    const statusOf = (r: TagRule) => (
+        <Space size={8}>
+            <Switch checked={r.enabled} onChange={(v) => toggle(r, v)} aria-label={r.enabled ? '暫停規則' : '啟用規則'} />
+            {r.enabled ? <AntTag color="green">啟用中</AntTag> : <AntTag>已暫停</AntTag>}
+        </Space>
+    );
+    const actionsOf = (r: TagRule) => (
+        <Space size={4}>
+            <Tooltip title="編輯">
+                <Button type="text" aria-label="編輯規則" icon={<Pencil size={16} />} onClick={() => setEditing(r)} />
+            </Tooltip>
+            <Tooltip title="刪除">
+                <Button type="text" danger aria-label="刪除規則" icon={<Trash2 size={16} />} onClick={() => setDeleting(r)} />
+            </Tooltip>
+        </Space>
+    );
+
+    const columns: ColumnsType<TagRule> = [
+        { title: '當好友…就貼上', key: 'rule', render: (_, r) => ruleText(r) },
+        { title: '狀態', key: 'enabled', width: 150, render: (_, r) => statusOf(r) },
+        { title: '', key: 'actions', align: 'right', width: 96, render: (_, r) => actionsOf(r) },
+    ];
+
     return (
-        <Card>
-            <CardHeader className="flex flex-row items-start justify-between gap-4">
-                <div className="space-y-1.5">
-                    <CardTitle className="flex items-center gap-2 text-base">
-                        <Zap className="h-4 w-4" />
-                        自動貼標籤
-                    </CardTitle>
-                    <CardDescription>好友做了某件事（加入、點圖文選單、傳關鍵字）就自動貼上標籤。只對設定之後發生的事有效。</CardDescription>
-                </div>
-                <Button size="sm" variant="outline" disabled={tags.length === 0} onClick={() => setEditing('new')}>
-                    <Plus className="h-4 w-4" />
+        <Card
+            title={
+                <span className="inline-flex items-center gap-2">
+                    <Zap size={16} />
+                    自動貼標籤
+                </span>
+            }
+            extra={
+                <Button icon={<Plus size={16} />} disabled={tags.length === 0} onClick={() => setEditing('new')}>
                     新增規則
                 </Button>
-            </CardHeader>
-            <CardContent>
-                {isLoading ? (
-                    <p className="text-sm text-muted-foreground">載入中...</p>
-                ) : rules.length === 0 ? (
-                    <p className="py-6 text-center text-sm text-muted-foreground">
-                        {tags.length === 0 ? '先新增標籤，才能設定自動貼標規則。' : '還沒有規則。例如：好友傳「訂位」就貼上「想訂位」。'}
-                    </p>
-                ) : (
-                    <ul className="divide-y rounded-md border">
-                        {rules.map((r) => (
-                            <li key={r.id} className={cn('flex flex-wrap items-center gap-3 px-4 py-3', !r.enabled && 'opacity-60')}>
-                                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-sm">
-                                    <span>{r.description}</span>
-                                    <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-label="就貼上" />
-                                    <TagChip tag={{ id: r.tagId, name: r.tagName, color: r.tagColor }} />
-                                </div>
-                                <div className="flex items-center gap-1">
-                                    <Switch checked={r.enabled} onCheckedChange={(v) => toggle(r, v)} aria-label={r.enabled ? '暫停規則' : '啟用規則'} />
-                                    <Button variant="ghost" size="icon" aria-label="編輯規則" onClick={() => setEditing(r)}>
-                                        <Pencil className="h-4 w-4" />
+            }
+        >
+            <div className="space-y-4">
+                <Alert type="info" showIcon title="好友做了某件事（加入、點圖文選單、傳關鍵字）就自動貼上標籤。只對設定之後發生的事有效。" />
+                <ResponsiveTable<TagRule>
+                    rowKey="id"
+                    loading={isLoading}
+                    dataSource={rules}
+                    columns={columns}
+                    pagination={false}
+                    locale={{
+                        emptyText: (
+                            <Empty
+                                className="py-6"
+                                description={tags.length === 0 ? '先新增標籤，才能設定自動貼標規則。' : '還沒有規則。例如：好友傳「訂位」就貼上「想訂位」。'}
+                            >
+                                {tags.length > 0 && (
+                                    <Button type="primary" icon={<Plus size={16} />} onClick={() => setEditing('new')}>
+                                        新增規則
                                     </Button>
-                                    <Button variant="ghost" size="icon" aria-label="刪除規則" onClick={() => setDeleting(r)}>
-                                        <Trash2 className="h-4 w-4" />
-                                    </Button>
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </CardContent>
+                                )}
+                            </Empty>
+                        ),
+                    }}
+                    mobileCard={(r) => (
+                        <Card size="small">
+                            {ruleText(r)}
+                            <Flex align="center" justify="space-between" gap={8} wrap className="mt-3">
+                                {statusOf(r)}
+                                {actionsOf(r)}
+                            </Flex>
+                        </Card>
+                    )}
+                />
+            </div>
 
             {editing && <RuleDialog accountId={accountId} tags={tags} rule={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
 
@@ -311,8 +378,7 @@ function RuleDialog({ accountId, tags, rule, onClose }: { accountId: string; tag
     const useManual = manual || options.length === 0;
     const save = useSaveTagRule(accountId);
 
-    const submit = (e: React.FormEvent) => {
-        e.preventDefault();
+    const submit = () => {
         if (!tagId) {
             toast.warning('請選擇要貼的標籤');
             return;
@@ -340,115 +406,107 @@ function RuleDialog({ accountId, tags, rule, onClose }: { accountId: string; tag
     };
 
     return (
-        <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-w-lg">
-                <DialogHeader>
-                    <DialogTitle>{rule ? '編輯規則' : '新增自動貼標規則'}</DialogTitle>
-                </DialogHeader>
-                <form onSubmit={submit} className="space-y-4">
-                    <div className="space-y-1.5">
-                        <Label>當好友…</Label>
+        <Modal open title={rule ? '編輯規則' : '新增自動貼標規則'} onCancel={onClose} footer={null} width={{ xs: '100%', sm: 560 }} destroyOnHidden>
+            <Form layout="vertical" onFinish={submit} className="pt-2">
+                <Card size="small" title="1. 當好友…" className="!mb-3">
+                    <Form.Item
+                        className="!mb-0"
+                        extra={trigger === 'Follow' ? '包含封鎖後又解除封鎖的人。LINE 不會告訴我們好友是從哪個管道加入的。' : undefined}
+                    >
                         <Select
                             value={trigger}
-                            onValueChange={(v) => {
-                                setTrigger(v as AutoTagTrigger);
+                            onChange={(v) => {
+                                setTrigger(v);
                                 setValue('');
                             }}
-                        >
-                            <SelectTrigger className="w-full" aria-label="觸發條件">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {(Object.keys(TRIGGER_TEXT) as AutoTagTrigger[]).map((t) => (
-                                    <SelectItem key={t} value={t}>
-                                        {TRIGGER_TEXT[t]}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                        {trigger === 'Follow' && <p className="text-xs text-muted-foreground">包含封鎖後又解除封鎖的人。LINE 不會告訴我們好友是從哪個管道加入的。</p>}
-                    </div>
+                            aria-label="觸發條件"
+                            options={(Object.keys(TRIGGER_TEXT) as AutoTagTrigger[]).map((t) => ({ value: t, label: TRIGGER_TEXT[t] }))}
+                        />
+                    </Form.Item>
 
                     {trigger === 'Keyword' && (
-                        <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="rule-keyword">關鍵字</Label>
-                                <Input id="rule-keyword" value={value} onChange={(e) => setValue(e.target.value)} maxLength={100} placeholder="例如：訂位" />
+                        <div className="mt-4">
+                            <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-[1fr_10rem]">
+                                <Form.Item label="關鍵字" htmlFor="rule-keyword" className="!mb-2">
+                                    <Input id="rule-keyword" value={value} onChange={(e) => setValue(e.target.value)} maxLength={100} placeholder="例如：訂位" />
+                                </Form.Item>
+                                <Form.Item label="比對方式" className="!mb-2">
+                                    <Select
+                                        value={match}
+                                        onChange={setMatch}
+                                        aria-label="比對方式"
+                                        options={[
+                                            { value: 'Exact', label: '完全一樣' },
+                                            { value: 'Contains', label: '訊息裡有' },
+                                        ]}
+                                    />
+                                </Form.Item>
                             </div>
-                            <div className="space-y-1.5">
-                                <Label>比對方式</Label>
-                                <Select value={match} onValueChange={(v) => setMatch(v as KeywordMatch)}>
-                                    <SelectTrigger className="w-full" aria-label="比對方式">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="Exact">完全一樣</SelectItem>
-                                        <SelectItem value="Contains">訊息裡有</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            <p className="text-xs text-muted-foreground sm:col-span-2">不分大小寫、會忽略前後空白。「訊息裡有」：好友傳「我想訂位」也算。</p>
+                            <Typography.Text type="secondary" className="text-xs">
+                                不分大小寫、會忽略前後空白。「訊息裡有」：好友傳「我想訂位」也算。
+                            </Typography.Text>
                         </div>
                     )}
 
                     {trigger === 'Postback' && (
-                        <div className="space-y-1.5">
-                            <Label htmlFor="rule-postback">圖文選單的區塊</Label>
+                        <Form.Item
+                            label="圖文選單的區塊"
+                            htmlFor="rule-postback"
+                            className="!mt-4 !mb-0"
+                            help={
+                                <>
+                                    {options.length === 0
+                                        ? '目前的圖文選單沒有設成「Postback」的區塊：到圖文選單把某一格的動作改成 Postback，就能在這裡選。'
+                                        : '只有動作設成「Postback」的區塊會出現在這裡。'}
+                                    {options.length > 0 && (
+                                        <Button type="link" size="small" className="!h-auto !p-0 !ps-1" onClick={() => setManual((m) => !m)}>
+                                            {useManual ? '從清單選' : '自己輸入'}
+                                        </Button>
+                                    )}
+                                </>
+                            }
+                        >
                             {useManual ? (
                                 <Input id="rule-postback" value={value} onChange={(e) => setValue(e.target.value)} maxLength={300} placeholder="區塊的 Postback 資料" />
                             ) : (
-                                <Select value={value} onValueChange={setValue}>
-                                    <SelectTrigger id="rule-postback" className="w-full" aria-label="圖文選單的區塊">
-                                        <SelectValue placeholder="選擇區塊" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {options.map((o) => (
-                                            <SelectItem key={`${o.menuName}-${o.areaNumber}-${o.data}`} value={o.data}>
-                                                {o.menuName}・第 {o.areaNumber} 格（{o.data}）
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <Select
+                                    id="rule-postback"
+                                    value={value || undefined}
+                                    onChange={setValue}
+                                    aria-label="圖文選單的區塊"
+                                    placeholder="選擇區塊"
+                                    options={options.map((o) => ({
+                                        key: `${o.menuName}-${o.areaNumber}-${o.data}`,
+                                        value: o.data,
+                                        label: `${o.menuName}・第 ${o.areaNumber} 格（${o.data}）`,
+                                    }))}
+                                />
                             )}
-                            <p className="text-xs text-muted-foreground">
-                                {options.length === 0
-                                    ? '目前的圖文選單沒有設成「Postback」的區塊：到圖文選單把某一格的動作改成 Postback，就能在這裡選。'
-                                    : '只有動作設成「Postback」的區塊會出現在這裡。'}
-                                {options.length > 0 && (
-                                    <button type="button" className="ml-1 underline underline-offset-2" onClick={() => setManual((m) => !m)}>
-                                        {useManual ? '從清單選' : '自己輸入'}
-                                    </button>
-                                )}
-                            </p>
-                        </div>
+                        </Form.Item>
                     )}
+                </Card>
 
-                    <div className="space-y-1.5">
-                        <Label>就貼上標籤</Label>
-                        <Select value={tagId} onValueChange={setTagId}>
-                            <SelectTrigger className="w-full" aria-label="要貼的標籤">
-                                <SelectValue placeholder="選擇標籤" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {tags.map((t) => (
-                                    <SelectItem key={t.id} value={t.id}>
-                                        <TagChip tag={t} />
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
+                <Card size="small" title="2. 就貼上標籤" className="!mb-4">
+                    <Form.Item className="!mb-0">
+                        <Select
+                            value={tagId || undefined}
+                            onChange={setTagId}
+                            aria-label="要貼的標籤"
+                            placeholder="選擇標籤"
+                            options={tags.map((t) => ({ value: t.id, label: <TagChip tag={t} /> }))}
+                        />
+                    </Form.Item>
+                </Card>
 
-                    <div className="flex justify-end gap-2">
-                        <Button type="button" variant="outline" onClick={onClose}>
-                            取消
-                        </Button>
-                        <Button type="submit" disabled={save.isPending}>
-                            儲存
-                        </Button>
-                    </div>
-                </form>
-            </DialogContent>
-        </Dialog>
+                <Flex justify="end" gap={8} wrap>
+                    <Button autoInsertSpace={false} onClick={onClose}>
+                        取消
+                    </Button>
+                    <Button autoInsertSpace={false} type="primary" htmlType="submit" loading={save.isPending}>
+                        儲存
+                    </Button>
+                </Flex>
+            </Form>
+        </Modal>
     );
 }

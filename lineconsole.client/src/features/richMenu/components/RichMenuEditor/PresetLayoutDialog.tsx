@@ -1,12 +1,6 @@
+import { Button, Divider, Modal, Typography } from "antd";
 import { useState } from "react";
 import { v4 as uuidv4 } from "uuid";
-
-import { Button } from "@/components/ui/button";
-import {
-    Dialog,
-    DialogContent,
-    DialogTrigger,
-} from "@/components/ui/dialog";
 
 import type {
     MenuArea,
@@ -84,31 +78,47 @@ export function PresetLayoutDialog({ trigger, onApply }: Props) {
     };
 
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>{trigger}</DialogTrigger>
-            <DialogContent className="max-w-md space-y-4">
-                <h2 className="text-xl font-bold">選擇版型</h2>
-
-                <div className="grid grid-cols-1 gap-3">
+        <>
+            <span className="inline-flex" onClick={() => setOpen(true)}>
+                {trigger}
+            </span>
+            <Modal title="選擇版型" open={open} onCancel={() => setOpen(false)} footer={null} width={{ xs: "100%", sm: 520 }}>
+                <Typography.Paragraph type="secondary">
+                    選一個常用的格子排法，會自動把圖片切成一樣大的區塊；之後再幫每一塊設定點下去要做什麼。
+                </Typography.Paragraph>
+                <div className="grid grid-cols-2 gap-3">
                     {presets.map((preset) => (
                         <Button
                             key={preset.label}
-                            variant="outline"
-                            className="justify-start"
                             onClick={() => handleSelectPreset(preset)}
+                            style={{ height: "auto", padding: 12, display: "flex", flexDirection: "column", alignItems: "stretch", gap: 8 }}
                         >
-                            {preset.label}（{preset.columns}x{preset.rows}） - {preset.size.width}x{preset.size.height}
+                            <span className="text-left whitespace-normal">
+                                {preset.label}（{preset.columns}x{preset.rows}） - {preset.size.width}x{preset.size.height}
+                            </span>
+                            <span
+                                aria-hidden
+                                className="grid w-full gap-0.5 rounded border border-gray-300 bg-gray-300 overflow-hidden"
+                                style={{
+                                    aspectRatio: `${preset.size.width} / ${preset.size.height}`,
+                                    gridTemplateColumns: `repeat(${preset.columns}, 1fr)`,
+                                    gridTemplateRows: `repeat(${preset.rows}, 1fr)`,
+                                }}
+                            >
+                                {Array.from({ length: preset.columns * preset.rows }, (_, i) => (
+                                    <span key={i} className="bg-green-50" />
+                                ))}
+                            </span>
                         </Button>
                     ))}
                 </div>
 
-                <div className="border-t pt-4">
-                    <p className="text-sm text-gray-500 mb-2">不使用預設樣板？</p>
-                    <Button variant="default" onClick={handleFreeDraw}>
-            自由切割
-                    </Button>
+                <Divider />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Typography.Text type="secondary">不使用預設樣板？</Typography.Text>
+                    <Button onClick={handleFreeDraw}>自由切割</Button>
                 </div>
-            </DialogContent>
-        </Dialog>
+            </Modal>
+        </>
     );
 }

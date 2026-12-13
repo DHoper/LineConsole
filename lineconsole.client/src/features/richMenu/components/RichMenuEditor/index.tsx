@@ -1,9 +1,8 @@
+import { Alert, Button, Card, Empty, Form, Input, Typography } from "antd";
+import { LayoutTemplate } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { toast } from '@/libs/ui/toast';
 
 import { richMenuAPI } from "../../api/richMenuAPI";
 import { useCreateRichMenuWithImage } from "../../api/useRichMenuMutation";
@@ -117,69 +116,88 @@ export default function RichMenuEditor({ accountId, templateId, onSuccess }: Ric
     };
 
     return (
-        <div className="space-y-6 max-h-[80vh] overflow-y-auto p-1">
+        <div className="space-y-4">
             {templateId && (
-                <p className="text-sm text-muted-foreground">
-                    LINE 的圖文選單建立後不能修改：這裡會以原本的選單為範本，建立一個新的選單。
-                </p>
+                <Alert
+                    type="info"
+                    showIcon
+                    title="LINE 的圖文選單建立後不能修改：這裡會以原本的選單為範本，建立一個新的選單。"
+                />
             )}
 
             {/* 基本設定 */}
-            <div className="grid md:grid-cols-2 gap-6 border p-6 bg-white rounded shadow-sm">
-                <div className="space-y-2">
-                    <Label htmlFor="rm-name">圖文選單名稱（只有後台看得到）</Label>
-                    <Input
-                        id="rm-name"
-                        value={menu.name}
-                        maxLength={300}
-                        onChange={(e) => setMenu((prev) => ({ ...prev, name: e.target.value }))}
-                        placeholder="例如：週年慶選單"
-                    />
-                </div>
-                <div className="space-y-2">
-                    <Label htmlFor="rm-chatbar">聊天列文字（最多 14 字，顯示在聊天室下方）</Label>
-                    <Input
-                        id="rm-chatbar"
-                        value={menu.chatBarText}
-                        maxLength={14}
-                        onChange={(e) => setMenu((prev) => ({ ...prev, chatBarText: e.target.value }))}
-                        placeholder="例如：點我看優惠"
-                    />
-                </div>
-            </div>
+            <Card title="基本設定" size="small">
+                <Form layout="vertical" component="div">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4">
+                        <Form.Item label="圖文選單名稱（只有後台看得到）" htmlFor="rm-name" style={{ marginBottom: 8 }}>
+                            <Input
+                                id="rm-name"
+                                value={menu.name}
+                                maxLength={300}
+                                onChange={(e) => setMenu((prev) => ({ ...prev, name: e.target.value }))}
+                                placeholder="例如：週年慶選單"
+                            />
+                        </Form.Item>
+                        <Form.Item label="聊天列文字（最多 14 字，顯示在聊天室下方）" htmlFor="rm-chatbar" style={{ marginBottom: 8 }}>
+                            <Input
+                                id="rm-chatbar"
+                                value={menu.chatBarText}
+                                maxLength={14}
+                                showCount
+                                onChange={(e) => setMenu((prev) => ({ ...prev, chatBarText: e.target.value }))}
+                                placeholder="例如：點我看優惠"
+                            />
+                        </Form.Item>
+                    </div>
+                </Form>
+            </Card>
 
             {/* 圖片與分區 */}
-            <div className="space-y-4 border p-6 bg-white rounded shadow-sm">
-                <div className="flex justify-between items-center">
-                    <h2 className="text-lg font-semibold">圖片與分區（{menu.size.width}×{menu.size.height}）</h2>
+            <Card
+                title={`圖片與分區（${menu.size.width}×${menu.size.height}）`}
+                size="small"
+                extra={
                     <PresetLayoutDialog
-                        trigger={<Button variant="outline">套用版型</Button>}
+                        trigger={<Button icon={<LayoutTemplate size={16} />}>套用版型</Button>}
                         onApply={(areas: MenuArea[], size: MenuSize) => setMenu((prev) => ({ ...prev, areas, size }))}
                     />
+                }
+            >
+                <div className="space-y-4">
+                    <ImageUploader imageUrl={imageUrl} setImageUrl={handleImage} setFile={setImageFile} />
+
+                    {imageUrl && (
+                        <>
+                            <Typography.Text type="secondary" className="block text-sm">
+                                在圖片上按住滑鼠拖拉，就能劃出一個可以點的區塊；按區塊右上角的 ✕ 可以刪掉。
+                            </Typography.Text>
+                            <ImageGridEditor
+                                imageUrl={imageUrl}
+                                size={menu.size}
+                                areas={menu.areas}
+                                onAreaAdd={handleAddArea}
+                                onAreaRemove={handleRemoveArea}
+                                onOverlap={() => toast.error("區塊跟其他分區重疊，請重新劃分")}
+                            />
+                        </>
+                    )}
                 </div>
-
-                <ImageUploader imageUrl={imageUrl} setImageUrl={handleImage} setFile={setImageFile} />
-
-                {imageUrl && (
-                    <ImageGridEditor
-                        imageUrl={imageUrl}
-                        size={menu.size}
-                        areas={menu.areas}
-                        onAreaAdd={handleAddArea}
-                        onAreaRemove={handleRemoveArea}
-                        onOverlap={() => toast.error("區塊跟其他分區重疊，請重新劃分")}
-                    />
-                )}
-            </div>
+            </Card>
 
             {/* 每個區塊點下去做什麼 */}
-            <div className="border p-6 bg-white rounded shadow-sm">
-                <h2 className="text-lg font-semibold mb-4">區塊動作（{menu.areas.length} 個）</h2>
-                <AreaConfigList areas={menu.areas} onUpdate={handleUpdateArea} />
-            </div>
+            <Card title={`區塊動作（${menu.areas.length} 個）`} size="small">
+                {menu.areas.length === 0 ? (
+                    <Empty
+                        image={Empty.PRESENTED_IMAGE_SIMPLE}
+                        description="還沒有區塊。先上傳圖片，再按「套用版型」或直接在圖片上拖拉劃分。"
+                    />
+                ) : (
+                    <AreaConfigList areas={menu.areas} onUpdate={handleUpdateArea} />
+                )}
+            </Card>
 
-            <div className="text-right">
-                <Button onClick={handleSave} disabled={createMutation.isPending}>
+            <div className="flex justify-end">
+                <Button type="primary" size="large" onClick={handleSave} loading={createMutation.isPending}>
                     {createMutation.isPending ? "建立中..." : "建立選單"}
                 </Button>
             </div>

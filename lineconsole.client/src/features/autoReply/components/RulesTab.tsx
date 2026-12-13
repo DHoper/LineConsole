@@ -1,21 +1,16 @@
-import { ArrowDown, ArrowUp, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Button, Card, Empty, Flex, Form, Input, Modal, Select, Space, Switch, Tag } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import ResponsiveTable from '@/components/ResponsiveTable';
 import { type MessageItem, newMessage } from '@/features/broadcasts/api/broadcastsAPI';
 import LinePreview from '@/features/broadcasts/components/LinePreview';
 import { formatDateTime, formatNumber } from '@/features/friends/utils/format';
-import { type KeywordMatch, type Tag, useTags } from '@/features/tags/api/tagsAPI';
+import { type KeywordMatch, type Tag as TagItem, useTags } from '@/features/tags/api/tagsAPI';
 import ConfirmDialog from '@/features/tags/components/ConfirmDialog';
 import { TagChip, TagPicker } from '@/features/tags/components/TagChip';
+import { toast } from '@/libs/ui/toast';
 
 import { AUTO_REPLY_LIMITS, type AutoReplyRule, type SaveRuleInput, useAutoReplyActions, useAutoReplyRules } from '../api/autoReplyAPI';
 import MessageList from './MessageList';
@@ -38,6 +33,7 @@ export default function RulesTab({ accountId, accountName }: { accountId: string
     const { saveRule, deleteRule, reorder } = useAutoReplyActions(accountId);
     const [editing, setEditing] = useState<AutoReplyRule | 'new' | null>(null);
     const [deleting, setDeleting] = useState<AutoReplyRule | null>(null);
+    const full = rules.length >= AUTO_REPLY_LIMITS.rules;
 
     const move = (i: number, d: -1 | 1) => {
         const ids = rules.map((r) => r.id);
@@ -45,107 +41,136 @@ export default function RulesTab({ accountId, accountName }: { accountId: string
         reorder.mutate(ids);
     };
 
-    return (
-        <Card>
-            <CardHeader className="flex flex-row items-start justify-between gap-4">
-                <div className="space-y-1.5">
-                    <CardTitle className="text-base">關鍵字回覆</CardTitle>
-                    <CardDescription>
-                        客人傳的話符合關鍵字，就馬上回固定的內容，也可以順便貼標籤。由上到下比對，只回第一條符合的；全形半形、大小寫都當成一樣。
-                    </CardDescription>
+    const order = (r: AutoReplyRule, i: number) => (
+        <Space size={0}>
+            <Button
+                type="text"
+                size="small"
+                icon={<ArrowUp size={16} />}
+                aria-label={`「${r.name}」往上移`}
+                disabled={i === 0 || reorder.isPending}
+                onClick={() => move(i, -1)}
+            />
+            <Button
+                type="text"
+                size="small"
+                icon={<ArrowDown size={16} />}
+                aria-label={`「${r.name}」往下移`}
+                disabled={i === rules.length - 1 || reorder.isPending}
+                onClick={() => move(i, 1)}
+            />
+        </Space>
+    );
+
+    const summary = (r: AutoReplyRule) => (
+        <div className="min-w-0">
+            <Flex align="center" gap={6} wrap>
+                <span className="font-medium">{r.name}</span>
+                {!r.enabled && <Tag className="m-0">已停用</Tag>}
+            </Flex>
+            <p className="m-0 mt-0.5 text-xs text-gray-500 break-words">
+                {MATCH_TEXT[r.match]}：{r.keywords.map((k) => `「${k}」`).join('、')}
+            </p>
+            {r.tags.length > 0 && (
+                <div className="mt-1 flex flex-wrap items-center gap-1">
+                    <span className="text-xs text-gray-500">貼標籤</span>
+                    {r.tags.map((t) => (
+                        <TagChip key={t.id} tag={t} />
+                    ))}
                 </div>
-                <Button size="sm" onClick={() => setEditing('new')} disabled={rules.length >= AUTO_REPLY_LIMITS.rules}>
-                    <Plus className="h-4 w-4" />
+            )}
+        </div>
+    );
+
+    const enabledSwitch = (r: AutoReplyRule) => (
+        <Switch
+            checked={r.enabled}
+            aria-label={`啟用「${r.name}」`}
+            disabled={saveRule.isPending}
+            onChange={(enabled) => saveRule.mutate({ id: r.id, input: { ...toInput(r), enabled } })}
+        />
+    );
+
+    const actions = (r: AutoReplyRule) => (
+        <Space size={4}>
+            <Button type="text" icon={<Pencil size={16} />} aria-label={`編輯「${r.name}」`} onClick={() => setEditing(r)} />
+            <Button type="text" danger icon={<Trash2 size={16} />} aria-label={`刪除「${r.name}」`} onClick={() => setDeleting(r)} />
+        </Space>
+    );
+
+    const columns: ColumnsType<AutoReplyRule> = [
+        { key: 'order', title: '順序', width: 80, render: (_, r, i) => order(r, i) },
+        { key: 'rule', title: '規則', render: (_, r) => summary(r) },
+        {
+            key: 'hits',
+            title: '回覆次數',
+            align: 'right',
+            width: 200,
+            render: (_, r) => (
+                <div className="tabular-nums">
+                    {formatNumber(r.hitCount)}
+                    {r.lastHitAt && <p className="m-0 whitespace-nowrap text-xs text-gray-500">最近 {formatDateTime(r.lastHitAt)}</p>}
+                </div>
+            ),
+        },
+        { key: 'enabled', title: '啟用', width: 70, render: (_, r) => enabledSwitch(r) },
+        { key: 'actions', width: 100, align: 'right', render: (_, r) => actions(r) },
+    ];
+
+    return (
+        <Card
+            title="關鍵字回覆"
+            extra={
+                <Button type="primary" icon={<Plus size={16} />} onClick={() => setEditing('new')} disabled={full}>
                     新增規則
                 </Button>
-            </CardHeader>
-            <CardContent>
-                {isLoading ? (
-                    <p className="text-sm text-muted-foreground">載入中...</p>
-                ) : rules.length === 0 ? (
-                    <p className="py-8 text-center text-sm text-muted-foreground">
-                        還沒有規則。常見的有「營業時間」、「菜單」、「地址」、「怎麼訂位」。圖文選單的按鈕如果是「替好友傳一句話」，也可以用這裡回覆。
-                    </p>
-                ) : (
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead className="w-20">順序</TableHead>
-                                <TableHead>規則</TableHead>
-                                <TableHead className="text-right">回覆次數</TableHead>
-                                <TableHead className="w-16">啟用</TableHead>
-                                <TableHead className="w-24" />
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {rules.map((r, i) => (
-                                <TableRow key={r.id} className={r.enabled ? '' : 'opacity-60'}>
-                                    <TableCell>
-                                        <div className="flex">
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                className="h-7 w-7"
-                                                aria-label={`「${r.name}」往上移`}
-                                                disabled={i === 0 || reorder.isPending}
-                                                onClick={() => move(i, -1)}
-                                            >
-                                                <ArrowUp className="h-4 w-4" />
-                                            </Button>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                className="h-7 w-7"
-                                                aria-label={`「${r.name}」往下移`}
-                                                disabled={i === rules.length - 1 || reorder.isPending}
-                                                onClick={() => move(i, 1)}
-                                            >
-                                                <ArrowDown className="h-4 w-4" />
-                                            </Button>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <p className="font-medium">{r.name}</p>
-                                        <p className="text-xs text-muted-foreground mt-0.5">
-                                            {MATCH_TEXT[r.match]}：{r.keywords.map((k) => `「${k}」`).join('、')}
-                                        </p>
-                                        {r.tags.length > 0 && (
-                                            <div className="mt-1 flex flex-wrap items-center gap-1">
-                                                <span className="text-xs text-muted-foreground">貼標籤</span>
-                                                {r.tags.map((t) => (
-                                                    <TagChip key={t.id} tag={t} />
-                                                ))}
-                                            </div>
-                                        )}
-                                    </TableCell>
-                                    <TableCell className="text-right tabular-nums">
-                                        {formatNumber(r.hitCount)}
-                                        {r.lastHitAt && <p className="text-xs text-muted-foreground">最近 {formatDateTime(r.lastHitAt)}</p>}
-                                    </TableCell>
-                                    <TableCell>
-                                        <Switch
-                                            checked={r.enabled}
-                                            aria-label={`啟用「${r.name}」`}
-                                            disabled={saveRule.isPending}
-                                            onCheckedChange={(enabled) => saveRule.mutate({ id: r.id, input: { ...toInput(r), enabled } })}
-                                        />
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="flex justify-end gap-1">
-                                            <Button variant="ghost" size="icon" aria-label={`編輯「${r.name}」`} onClick={() => setEditing(r)}>
-                                                <Pencil className="h-4 w-4" />
-                                            </Button>
-                                            <Button variant="ghost" size="icon" aria-label={`刪除「${r.name}」`} onClick={() => setDeleting(r)}>
-                                                <Trash2 className="h-4 w-4" />
-                                            </Button>
-                                        </div>
-                                    </TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
+            }
+        >
+            <p className="mb-4 text-sm text-gray-500">
+                客人傳的話符合關鍵字，就馬上回固定的內容，也可以順便貼標籤。由上到下比對，只回第一條符合的；全形半形、大小寫都當成一樣。
+            </p>
+            <ResponsiveTable<AutoReplyRule>
+                rowKey="id"
+                loading={isLoading}
+                columns={columns}
+                dataSource={rules}
+                pagination={false}
+                rowClassName={(r) => (r.enabled ? '' : 'opacity-60')}
+                locale={{
+                    emptyText: isLoading ? (
+                        ' '
+                    ) : (
+                        <Empty
+                            image={Empty.PRESENTED_IMAGE_SIMPLE}
+                            description={
+                                <span className="text-sm">
+                                    還沒有規則。常見的有「營業時間」、「菜單」、「地址」、「怎麼訂位」。圖文選單的按鈕如果是「替好友傳一句話」，也可以用這裡回覆。
+                                </span>
+                            }
+                        >
+                            <Button icon={<Plus size={16} />} onClick={() => setEditing('new')}>
+                                新增第一條規則
+                            </Button>
+                        </Empty>
+                    ),
+                }}
+                mobileCard={(r, i) => (
+                    <Card size="small" className={r.enabled ? '' : 'opacity-70'}>
+                        {summary(r)}
+                        <p className="m-0 mt-2 text-xs text-gray-500 tabular-nums">
+                            回覆 {formatNumber(r.hitCount)} 次{r.lastHitAt && `・最近 ${formatDateTime(r.lastHitAt)}`}
+                        </p>
+                        <Flex justify="space-between" align="center" wrap gap={8} className="mt-2 border-t border-gray-100 pt-2">
+                            <Flex align="center" gap={4}>
+                                {order(r, i)}
+                                <span className="ml-2 text-xs text-gray-500">啟用</span>
+                                {enabledSwitch(r)}
+                            </Flex>
+                            {actions(r)}
+                        </Flex>
+                    </Card>
                 )}
-            </CardContent>
+            />
 
             {editing && (
                 <RuleDialog
@@ -181,10 +206,12 @@ export default function RulesTab({ accountId, accountName }: { accountId: string
 interface RuleDialogProps {
     accountId: string;
     accountName: string;
-    tags: Tag[];
+    tags: TagItem[];
     rule: AutoReplyRule | null;
     onClose: () => void;
 }
+
+const FORM_ID = 'auto-reply-rule-form';
 
 function RuleDialog({ accountId, accountName, tags, rule, onClose }: RuleDialogProps) {
     const [name, setName] = useState(rule?.name ?? '');
@@ -228,103 +255,108 @@ function RuleDialog({ accountId, accountName, tags, rule, onClose }: RuleDialogP
     };
 
     return (
-        <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
-                <DialogHeader>
-                    <DialogTitle>{rule ? '編輯關鍵字回覆' : '新增關鍵字回覆'}</DialogTitle>
-                </DialogHeader>
-                <form onSubmit={submit} className="grid gap-6 md:grid-cols-[1fr_280px]">
-                    <div className="space-y-4">
-                        <div className="space-y-1.5">
-                            <Label htmlFor="rule-keywords">關鍵字（最多 {AUTO_REPLY_LIMITS.keywords} 個）</Label>
-                            <Input
-                                id="rule-keywords"
-                                value={draft}
-                                maxLength={AUTO_REPLY_LIMITS.keyword * 2}
-                                placeholder="輸入後按 Enter，例如：營業時間"
-                                onChange={(e) => setDraft(e.target.value)}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                                        e.preventDefault();
-                                        addDraft();
-                                    }
-                                }}
-                                onBlur={() => draft.trim() && addDraft()}
-                                autoFocus
-                            />
+        <Modal
+            open
+            title={rule ? '編輯關鍵字回覆' : '新增關鍵字回覆'}
+            onCancel={onClose}
+            width={{ xs: '100%', md: 720, lg: 960 }}
+            footer={
+                <Space wrap>
+                    <Button autoInsertSpace={false} onClick={onClose}>取消</Button>
+                    <Button type="primary" autoInsertSpace={false} htmlType="submit" form={FORM_ID} loading={saveRule.isPending}>
+                        儲存
+                    </Button>
+                </Space>
+            }
+        >
+            <form id={FORM_ID} onSubmit={submit} className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_280px] md:gap-6 pt-2">
+                <Form layout="vertical" component={false}>
+                    <div className="min-w-0 space-y-4">
+                        <Card size="small" title="客人傳什麼">
+                            <Form.Item
+                                label={`關鍵字（最多 ${AUTO_REPLY_LIMITS.keywords} 個）`}
+                                htmlFor="rule-keywords"
+                                help="可以一次輸入好幾個，用逗號或頓號分開。"
+                                style={{ marginBottom: 12 }}
+                            >
+                                <Input
+                                    id="rule-keywords"
+                                    value={draft}
+                                    maxLength={AUTO_REPLY_LIMITS.keyword * 2}
+                                    placeholder="輸入後按 Enter，例如：營業時間"
+                                    onChange={(e) => setDraft(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                            e.preventDefault();
+                                            addDraft();
+                                        }
+                                    }}
+                                    onBlur={() => draft.trim() && addDraft()}
+                                    autoFocus
+                                />
+                            </Form.Item>
                             {keywords.length > 0 && (
-                                <div className="flex flex-wrap gap-1">
+                                <div className="mb-4 flex flex-wrap gap-1">
                                     {keywords.map((k) => (
-                                        <span key={k} className="inline-flex items-center gap-1 rounded-full border bg-muted px-2 py-0.5 text-xs">
+                                        <Tag
+                                            key={k}
+                                            color="green"
+                                            className="m-0"
+                                            closable={{ 'aria-label': `移除關鍵字「${k}」` }}
+                                            onClose={(e) => {
+                                                e.preventDefault();
+                                                setKeywords(keywords.filter((x) => x !== k));
+                                            }}
+                                        >
                                             {k}
-                                            <button
-                                                type="button"
-                                                className="-mr-1 rounded-full p-0.5 hover:bg-black/10"
-                                                aria-label={`移除關鍵字「${k}」`}
-                                                onClick={() => setKeywords(keywords.filter((x) => x !== k))}
-                                            >
-                                                <X className="h-3 w-3" />
-                                            </button>
-                                        </span>
+                                        </Tag>
                                     ))}
                                 </div>
                             )}
-                        </div>
 
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="rule-match">怎樣算符合</Label>
-                                <Select value={match} onValueChange={(v) => setMatch(v as KeywordMatch)}>
-                                    <SelectTrigger id="rule-match">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="Contains">句子裡有這個字就算</SelectItem>
-                                        <SelectItem value="Exact">整句完全一樣才算</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                                <p className="text-xs text-muted-foreground">
-                                    {match === 'Contains' ? '例如關鍵字「營業」，客人問「今天有營業嗎」也會回。' : '適合圖文選單的按鈕（按下去會傳固定的字）。'}
-                                </p>
+                            <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+                                <Form.Item
+                                    label="怎樣算符合"
+                                    htmlFor="rule-match"
+                                    style={{ marginBottom: 16 }}
+                                    help={match === 'Contains' ? '例如關鍵字「營業」，客人問「今天有營業嗎」也會回。' : '適合圖文選單的按鈕（按下去會傳固定的字）。'}
+                                >
+                                    <Select
+                                        id="rule-match"
+                                        value={match}
+                                        onChange={(v: KeywordMatch) => setMatch(v)}
+                                        options={[
+                                            { value: 'Contains', label: '句子裡有這個字就算' },
+                                            { value: 'Exact', label: '整句完全一樣才算' },
+                                        ]}
+                                    />
+                                </Form.Item>
+                                <Form.Item label="規則名稱（可以不填）" htmlFor="rule-name">
+                                    <Input
+                                        id="rule-name"
+                                        value={name}
+                                        maxLength={AUTO_REPLY_LIMITS.name}
+                                        placeholder={keywords[0] ?? '不填就用第一個關鍵字'}
+                                        onChange={(e) => setName(e.target.value)}
+                                    />
+                                </Form.Item>
                             </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="rule-name">規則名稱（可以不填）</Label>
-                                <Input
-                                    id="rule-name"
-                                    value={name}
-                                    maxLength={AUTO_REPLY_LIMITS.name}
-                                    placeholder={keywords[0] ?? '不填就用第一個關鍵字'}
-                                    onChange={(e) => setName(e.target.value)}
-                                />
-                            </div>
-                        </div>
 
-                        <div className="space-y-1.5">
-                            <Label htmlFor="rule-tags">符合時也貼上標籤（可以不選）</Label>
-                            <TagPicker id="rule-tags" tags={tags} value={tagIds} onChange={setTagIds} placeholder="不貼標籤" />
-                        </div>
+                            <Form.Item label="符合時也貼上標籤（可以不選）" htmlFor="rule-tags" className="mb-0">
+                                <TagPicker id="rule-tags" tags={tags} value={tagIds} onChange={setTagIds} placeholder="不貼標籤" />
+                            </Form.Item>
+                        </Card>
 
-                        <div className="space-y-1.5">
-                            <Label>回覆內容</Label>
+                        <Card size="small" title="回覆內容">
                             <MessageList accountId={accountId} value={messages} onChange={setMessages} />
-                        </div>
-
-                        <div className="flex justify-end gap-2">
-                            <Button type="button" variant="outline" onClick={onClose}>
-                                取消
-                            </Button>
-                            <Button type="submit" disabled={saveRule.isPending}>
-                                {saveRule.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                                儲存
-                            </Button>
-                        </div>
+                        </Card>
                     </div>
-                    <div className="space-y-2">
-                        <p className="text-sm font-medium">預覽</p>
-                        <LinePreview accountName={accountName} messages={messages} />
-                    </div>
-                </form>
-            </DialogContent>
-        </Dialog>
+                </Form>
+                <div className="min-w-0 space-y-2 md:sticky md:top-0 self-start">
+                    <p className="m-0 text-sm font-medium">預覽</p>
+                    <LinePreview accountName={accountName} messages={messages} />
+                </div>
+            </form>
+        </Modal>
     );
 }

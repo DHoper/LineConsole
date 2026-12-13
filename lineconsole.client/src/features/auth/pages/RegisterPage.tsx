@@ -1,21 +1,19 @@
 import { yupResolver } from '@hookform/resolvers/yup';
 import { useQuery } from '@tanstack/react-query';
+import { Alert, Button, Divider, Form, Input, Typography } from 'antd';
 import { MailCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { toast } from 'sonner';
 import * as yup from 'yup';
 
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { authAPI } from '@/features/auth/api/authAPI';
 import { useAuth } from '@/features/auth/stores/useAuth';
 import { roleNames } from '@/features/auth/types';
 import { workspaceAPI } from '@/features/workspace/api/workspaceAPI';
+import { toast } from '@/libs/ui/toast';
 
-import AuthCard, { DemoOutboxLink } from '../components/AuthCard';
+import AuthCard, { AuthResult, DemoOutboxLink } from '../components/AuthCard';
 import { passwordRule, safeNext } from '../utils';
 
 interface RegisterFormData {
@@ -54,11 +52,15 @@ export default function RegisterPage() {
     });
 
     const {
-        register,
+        control,
         handleSubmit,
         setValue,
         formState: { errors, isSubmitting },
-    } = useForm<RegisterFormData>({ resolver: yupResolver(schema), mode: 'onTouched' });
+    } = useForm<RegisterFormData>({
+        resolver: yupResolver(schema),
+        mode: 'onTouched',
+        defaultValues: { displayName: '', email: '', workspaceName: '', password: '', confirmPassword: '' },
+    });
 
     useEffect(() => {
         if (preview?.email) setValue('email', preview.email);
@@ -93,78 +95,91 @@ export default function RegisterPage() {
     if (sentTo) {
         return (
             <AuthCard title="請到信箱收驗證信">
-                <div className="flex flex-col items-center text-center gap-3">
-                    <MailCheck className="w-12 h-12 text-primary" />
+                <AuthResult icon={<MailCheck size={56} strokeWidth={1.5} className="text-primary" />}>
                     <p className="text-sm">
                         我們寄了一封信到 <span className="font-medium">{sentTo}</span>，點信裡的「驗證 Email」就完成註冊。
                     </p>
-                    <p className="text-xs text-muted-foreground">沒收到？看一下垃圾郵件匣，或按下面重寄。</p>
-                    <Button variant="outline" size="sm" onClick={async () => {
-                        await authAPI.resendConfirmation(sentTo);
-                        toast.success('已重寄驗證信');
-                    }}>
+                    <Typography.Text type="secondary" className="text-xs">
+                        沒收到？看一下垃圾郵件匣，或按下面重寄。
+                    </Typography.Text>
+                    <Button
+                        onClick={async () => {
+                            await authAPI.resendConfirmation(sentTo);
+                            toast.success('已重寄驗證信');
+                        }}
+                    >
                         重寄驗證信
                     </Button>
                     <DemoOutboxLink email={sentTo} />
-                    <Link to="/auth/login" className="text-sm text-primary underline">
+                    <Link to="/auth/login" className="text-sm">
                         回到登入
                     </Link>
-                </div>
+                </AuthResult>
             </AuthCard>
         );
     }
 
-    const field = (name: keyof RegisterFormData, label: string, type = 'text', extra?: React.InputHTMLAttributes<HTMLInputElement>) => (
-        <div className="space-y-1.5">
-            <Label htmlFor={name}>{label}</Label>
-            <Input id={name} type={type} {...register(name)} disabled={isSubmitting} {...extra} />
-            <p className="text-xs text-destructive min-h-[16px]">{errors[name]?.message ?? ' '}</p>
-        </div>
+    const field = (name: keyof RegisterFormData, label: string, type = 'text', extra?: { autoComplete?: string; placeholder?: string; readOnly?: boolean }) => (
+        <Form.Item label={label} htmlFor={name} validateStatus={errors[name] ? 'error' : undefined} help={errors[name]?.message}>
+            <Controller
+                name={name}
+                control={control}
+                render={({ field: f }) => {
+                    const props = { ...f, value: f.value ?? '', id: name, size: 'large' as const, ...extra };
+                    return type === 'password' ? <Input.Password {...props} /> : <Input type={type} {...props} />;
+                }}
+            />
+        </Form.Item>
     );
 
     return (
-        <AuthCard
-            title={invite ? '加入團隊' : '免費註冊'}
-            subtitle={invite ? undefined : '建立帳號後就能綁定 LINE 官方帳號'}
-        >
+        <AuthCard title={invite ? '加入團隊' : '免費註冊'} subtitle={invite ? undefined : '建立帳號後就能綁定 LINE 官方帳號'}>
             {invite && preview && preview.status === 'pending' && (
-                <div className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
-                    你受邀以「{roleNames[preview.role]}」的身分加入「<span className="font-medium">{preview.workspaceName}</span>」。
-                    {preview.hasAccount && (
-                        <>
-                            {' '}這個 Email 已經有帳號了，
-                            <Link to={`/auth/login?next=${encodeURIComponent(`/invite/${invite}`)}`} className="text-primary underline">
-                                直接登入接受邀請
-                            </Link>
-                            。
-                        </>
-                    )}
-                </div>
+                <Alert
+                    type="success"
+                    showIcon
+                    title={
+                        <span>
+                            你受邀以「{roleNames[preview.role]}」的身分加入「<span className="font-medium">{preview.workspaceName}</span>」。
+                            {preview.hasAccount && (
+                                <>
+                                    {' '}這個 Email 已經有帳號了，
+                                    <Link to={`/auth/login?next=${encodeURIComponent(`/invite/${invite}`)}`} className="underline">
+                                        直接登入接受邀請
+                                    </Link>
+                                    。
+                                </>
+                            )}
+                        </span>
+                    }
+                />
             )}
             {invite && preview && preview.status !== 'pending' && (
-                <p className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-                    這個邀請連結已經{preview.status === 'expired' ? '過期' : preview.status === 'revoked' ? '被取消' : '用過'}了，請對方重新邀請。
-                </p>
+                <Alert
+                    type="error"
+                    showIcon
+                    title={`這個邀請連結已經${preview.status === 'expired' ? '過期' : preview.status === 'revoked' ? '被取消' : '用過'}了，請對方重新邀請。`}
+                />
             )}
 
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-1">
+            <Form layout="vertical" component="form" onFinish={() => handleSubmit(onSubmit)()} disabled={isSubmitting} requiredMark={false}>
                 {field('displayName', '你的名字', 'text', { autoComplete: 'name' })}
                 {field('email', 'Email', 'email', { autoComplete: 'email', readOnly: !!preview?.email })}
                 {!invite && field('workspaceName', '店家名稱（選填，之後可以改）', 'text', { placeholder: '例如：小美咖啡' })}
                 {field('password', '密碼（至少 8 個字元，要有數字）', 'password', { autoComplete: 'new-password' })}
                 {field('confirmPassword', '再輸入一次密碼', 'password', { autoComplete: 'new-password' })}
 
-                <Button type="submit" className="w-full" disabled={isSubmitting}>
+                <Button type="primary" htmlType="submit" size="large" block loading={isSubmitting} className="mt-2">
                     {isSubmitting ? '建立中...' : invite ? '建立帳號並加入' : '建立帳號'}
                 </Button>
-            </form>
+            </Form>
 
-            <p className="text-sm text-center text-muted-foreground">
-                已經有帳號？{' '}
-                <Link to="/auth/login" className="text-primary underline">
-                    登入
-                </Link>
-            </p>
+            <Divider plain style={{ margin: 0 }}>
+                <Typography.Text type="secondary" className="text-sm">
+                    已經有帳號？{' '}
+                    <Link to="/auth/login">登入</Link>
+                </Typography.Text>
+            </Divider>
         </AuthCard>
     );
 }

@@ -1,16 +1,14 @@
+import { Button, Card, Flex, Input, Modal, Select, Tag, Typography } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
 import { Check, LogOut, Pencil, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { toast } from 'sonner';
 
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import Page from '@/components/Page';
+import ResponsiveTable from '@/components/ResponsiveTable';
 import { useAuth } from '@/features/auth/stores/useAuth';
 import { roleNames, type WorkspaceRole } from '@/features/auth/types';
+import { toast } from '@/libs/ui/toast';
 
 import {
     type Member,
@@ -26,7 +24,7 @@ import InviteDialog from '../components/InviteDialog';
 
 const dateFormat = new Intl.DateTimeFormat('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' });
 
-const roleBadge: Record<WorkspaceRole, 'default' | 'secondary' | 'outline'> = { Owner: 'default', Admin: 'secondary', Member: 'outline' };
+const roleColor: Record<WorkspaceRole, string> = { Owner: 'green', Admin: 'blue', Member: 'default' };
 
 /** 團隊：店家名稱、成員、待接受的邀請。擁有者可以改角色；管理員以上可以邀請、移除成員 */
 export default function TeamPage() {
@@ -65,169 +63,217 @@ export default function TeamPage() {
         navigate('/dashboard');
     };
 
-    return (
-        <div className="p-6 space-y-6 max-w-5xl mx-auto">
-            <div className="flex items-start justify-between gap-4">
-                <div className="space-y-1">
-                    {editingName !== null ? (
-                        <div className="flex items-center gap-2">
-                            <Input value={editingName} onChange={(e) => setEditingName(e.target.value)} className="h-9 w-64" maxLength={100} autoFocus />
-                            <Button size="icon" variant="ghost" onClick={saveName} disabled={rename.isPending} aria-label="儲存">
-                                <Check className="w-4 h-4" />
-                            </Button>
-                            <Button size="icon" variant="ghost" onClick={() => setEditingName(null)} aria-label="取消">
-                                <X className="w-4 h-4" />
-                            </Button>
-                        </div>
-                    ) : (
-                        <h1 className="text-2xl font-bold flex items-center gap-2">
-                            {ws?.name ?? '團隊'}
-                            {isAdmin && ws && (
-                                <Button size="icon" variant="ghost" onClick={() => setEditingName(ws.name)} aria-label="修改店家名稱">
-                                    <Pencil className="w-4 h-4" />
-                                </Button>
-                            )}
-                        </h1>
-                    )}
-                    <p className="text-sm text-muted-foreground">
-                        {ws ? `${ws.memberCount} 位成員・${ws.accountCount} 個官方帳號・你的角色：${roleNames[ws.myRole]}` : ' '}
-                    </p>
-                </div>
-                {isAdmin && <InviteDialog />}
-            </div>
+    const canRemove = (m: Member) => isAdmin && !m.isMe && m.role !== 'Owner' && (isOwner || m.role === 'Member');
 
-            <div className="rounded-lg border bg-white">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>成員</TableHead>
-                            <TableHead>角色</TableHead>
-                            <TableHead>加入日期</TableHead>
-                            <TableHead className="w-24" />
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {isLoading && (
-                            <TableRow>
-                                <TableCell colSpan={4} className="text-muted-foreground">載入中...</TableCell>
-                            </TableRow>
-                        )}
-                        {team?.members.map((m) => (
-                            <TableRow key={m.userProfileId}>
-                                <TableCell>
-                                    <div className="font-medium">
-                                        {m.displayName}
-                                        {m.isMe && <span className="ml-2 text-xs text-muted-foreground">（你）</span>}
-                                    </div>
-                                    <div className="text-xs text-muted-foreground">{m.email}</div>
-                                </TableCell>
-                                <TableCell>
-                                    {isOwner && m.role !== 'Owner' ? (
-                                        <Select
-                                            value={m.role}
-                                            onValueChange={(v) =>
-                                                changeRole.mutate(
-                                                    { userProfileId: m.userProfileId, role: v as WorkspaceRole },
-                                                    { onSuccess: () => toast.success(`已把 ${m.displayName} 設為${roleNames[v as WorkspaceRole]}`) },
-                                                )
-                                            }
-                                        >
-                                            <SelectTrigger className="w-28 h-8" aria-label={`${m.displayName} 的角色`}>
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="Admin">管理員</SelectItem>
-                                                <SelectItem value="Member">成員</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    ) : (
-                                        <Badge variant={roleBadge[m.role]}>{roleNames[m.role]}</Badge>
-                                    )}
-                                </TableCell>
-                                <TableCell className="text-sm text-muted-foreground">{dateFormat.format(new Date(m.joinedAt))}</TableCell>
-                                <TableCell className="text-right">
-                                    {isAdmin && !m.isMe && m.role !== 'Owner' && (isOwner || m.role === 'Member') && (
-                                        <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setRemoving(m)}>
-                                            移除
-                                        </Button>
-                                    )}
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
+    const memberName = (m: Member) => (
+        <div className="min-w-0">
+            <div className="font-medium break-words">
+                {m.displayName}
+                {m.isMe && (
+                    <Typography.Text type="secondary" className="ml-2 text-xs">
+                        （你）
+                    </Typography.Text>
+                )}
             </div>
+            <Typography.Text type="secondary" className="text-xs break-all">
+                {m.email}
+            </Typography.Text>
+        </div>
+    );
+
+    const roleCell = (m: Member) =>
+        isOwner && m.role !== 'Owner' ? (
+            <Select
+                value={m.role}
+                aria-label={`${m.displayName} 的角色`}
+                style={{ width: 112 }}
+                onChange={(v: WorkspaceRole) =>
+                    changeRole.mutate(
+                        { userProfileId: m.userProfileId, role: v },
+                        { onSuccess: () => toast.success(`已把 ${m.displayName} 設為${roleNames[v]}`) },
+                    )
+                }
+                options={[
+                    { value: 'Admin', label: '管理員' },
+                    { value: 'Member', label: '成員' },
+                ]}
+            />
+        ) : (
+            <Tag color={roleColor[m.role]}>{roleNames[m.role]}</Tag>
+        );
+
+    const removeButton = (m: Member) =>
+        canRemove(m) && (
+            <Button type="text" danger size="small" onClick={() => setRemoving(m)} autoInsertSpace={false}>
+                移除
+            </Button>
+        );
+
+    const columns: ColumnsType<Member> = [
+        { title: '成員', key: 'name', render: (_, m) => memberName(m) },
+        { title: '角色', key: 'role', render: (_, m) => roleCell(m) },
+        {
+            title: '加入日期',
+            key: 'joinedAt',
+            render: (_, m) => <Typography.Text type="secondary">{dateFormat.format(new Date(m.joinedAt))}</Typography.Text>,
+        },
+        { key: 'actions', align: 'right', width: 96, render: (_, m) => removeButton(m) },
+    ];
+
+    const title =
+        editingName !== null ? (
+            <Flex align="center" gap={4} wrap>
+                <Input
+                    value={editingName}
+                    onChange={(e) => setEditingName(e.target.value)}
+                    maxLength={100}
+                    autoFocus
+                    style={{ width: 'min(16rem, 60vw)' }}
+                    aria-label="店家名稱"
+                />
+                <Button type="text" icon={<Check size={16} />} onClick={saveName} loading={rename.isPending} aria-label="儲存" />
+                <Button type="text" icon={<X size={16} />} onClick={() => setEditingName(null)} aria-label="取消" />
+            </Flex>
+        ) : (
+            <span className="inline-flex items-center gap-1 break-words">
+                {ws?.name ?? '團隊'}
+                {isAdmin && ws && <Button type="text" icon={<Pencil size={16} />} onClick={() => setEditingName(ws.name)} aria-label="修改店家名稱" />}
+            </span>
+        );
+
+    return (
+        <Page
+            title={title}
+            description={ws ? `${ws.memberCount} 位成員・${ws.accountCount} 個官方帳號・你的角色：${roleNames[ws.myRole]}` : ' '}
+            extra={isAdmin && <InviteDialog />}
+        >
+            <Card title="團隊成員" styles={{ body: { padding: 0 } }}>
+                <div className="p-3 md:p-0">
+                    <ResponsiveTable<Member>
+                        rowKey="userProfileId"
+                        columns={columns}
+                        dataSource={team?.members ?? []}
+                        loading={isLoading}
+                        pagination={false}
+                        mobileCard={(m) => (
+                            <Card size="small">
+                                <Flex justify="space-between" align="start" gap={8}>
+                                    {memberName(m)}
+                                    {removeButton(m)}
+                                </Flex>
+                                <Flex justify="space-between" align="center" gap={8} wrap className="mt-3">
+                                    {roleCell(m)}
+                                    <Typography.Text type="secondary" className="text-xs">
+                                        {dateFormat.format(new Date(m.joinedAt))} 加入
+                                    </Typography.Text>
+                                </Flex>
+                            </Card>
+                        )}
+                    />
+                </div>
+            </Card>
 
             {isAdmin && (team?.invitations.length ?? 0) > 0 && (
-                <div className="space-y-2">
-                    <h2 className="font-semibold">等待接受的邀請</h2>
-                    <div className="rounded-lg border bg-white divide-y">
+                <Card title="等待接受的邀請">
+                    <div className="divide-y divide-gray-100">
                         {team!.invitations.map((i) => (
-                            <div key={i.id} className="flex items-center justify-between px-4 py-3 text-sm">
-                                <div>
-                                    <span className="font-medium">{i.email}</span>
-                                    <span className="ml-2 text-muted-foreground">
-                                        {roleNames[i.role]}・{dateFormat.format(new Date(i.expiresAt))} 前有效{i.invitedBy ? `・${i.invitedBy} 邀請` : ''}
-                                    </span>
-                                </div>
-                                <Button size="sm" variant="ghost" onClick={() => revoke.mutate(i.id, { onSuccess: () => toast.success('已取消邀請') })}>
-                                    <Trash2 className="w-4 h-4 mr-1" />
-                                    取消邀請
-                                </Button>
+                            <div key={i.id} className="py-3 first:!pt-0 last:!pb-0">
+                                <Flex justify="space-between" align="center" gap={8} wrap className="w-full">
+                                    <div className="min-w-0">
+                                        <div className="font-medium break-all">{i.email}</div>
+                                        <Typography.Text type="secondary" className="text-xs">
+                                            {roleNames[i.role]}・{dateFormat.format(new Date(i.expiresAt))} 前有效{i.invitedBy ? `・${i.invitedBy} 邀請` : ''}
+                                        </Typography.Text>
+                                    </div>
+                                    <Button
+                                        size="small"
+                                        icon={<Trash2 size={14} />}
+                                        loading={revoke.isPending && revoke.variables === i.id}
+                                        onClick={() => revoke.mutate(i.id, { onSuccess: () => toast.success('已取消邀請') })}
+                                    >
+                                        取消邀請
+                                    </Button>
+                                </Flex>
                             </div>
                         ))}
                     </div>
+                </Card>
+            )}
+
+            <Card title="角色說明">
+                <ul className="space-y-2 text-sm">
+                    <li className="flex items-start gap-2">
+                        <Tag color={roleColor.Owner} className="shrink-0">擁有者</Tag>
+                        <span>全部權限，包含改成員角色、之後的方案與付款。每個店家一位。</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                        <Tag color={roleColor.Admin} className="shrink-0">管理員</Tag>
+                        <span>綁定／解除官方帳號、邀請和移除成員、看操作紀錄。</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                        <Tag color={roleColor.Member} className="shrink-0">成員</Tag>
+                        <span>日常操作（圖文選單、好友等）。</span>
+                    </li>
+                </ul>
+            </Card>
+
+            {!isOwner && myRole && (
+                <div>
+                    <Button danger icon={<LogOut size={16} />} onClick={() => setLeaving(true)}>
+                        離開這個店家
+                    </Button>
                 </div>
             )}
 
-            <div className="rounded-lg border bg-white p-4 text-sm text-muted-foreground space-y-1">
-                <p className="font-medium text-foreground">角色說明</p>
-                <p>・擁有者：全部權限，包含改成員角色、之後的方案與付款。每個店家一位。</p>
-                <p>・管理員：綁定／解除官方帳號、邀請和移除成員、看操作紀錄。</p>
-                <p>・成員：日常操作（圖文選單、好友等）。</p>
-            </div>
-
-            {!isOwner && myRole && (
-                <Button variant="outline" className="text-destructive" onClick={() => setLeaving(true)}>
-                    <LogOut className="w-4 h-4 mr-2" />
-                    離開這個店家
-                </Button>
-            )}
-
-            <Dialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)}>
-                <DialogContent className="max-w-md">
-                    <DialogHeader>
-                        <DialogTitle>移除 {removing?.displayName}？</DialogTitle>
-                    </DialogHeader>
-                    <p className="text-sm text-muted-foreground">移除後他就看不到這個店家的任何資料。之後可以再邀請回來。</p>
-                    <div className="flex justify-end gap-2">
-                        <Button variant="outline" onClick={() => setRemoving(null)}>取消</Button>
-                        <Button variant="destructive" disabled={removeMember.isPending} onClick={() =>
-                            removing && removeMember.mutate(removing.userProfileId, {
-                                onSuccess: () => {
-                                    toast.success('已移除');
-                                    setRemoving(null);
-                                },
-                            })
-                        }>
+            <Modal
+                open={!!removing}
+                title={`移除 ${removing?.displayName ?? ''}？`}
+                onCancel={() => setRemoving(null)}
+                footer={
+                    <Flex justify="end" gap={8} wrap>
+                        <Button onClick={() => setRemoving(null)} autoInsertSpace={false}>
+                            取消
+                        </Button>
+                        <Button
+                            type="primary"
+                            danger
+                            autoInsertSpace={false}
+                            loading={removeMember.isPending}
+                            onClick={() =>
+                                removing &&
+                                removeMember.mutate(removing.userProfileId, {
+                                    onSuccess: () => {
+                                        toast.success('已移除');
+                                        setRemoving(null);
+                                    },
+                                })
+                            }
+                        >
                             移除
                         </Button>
-                    </div>
-                </DialogContent>
-            </Dialog>
+                    </Flex>
+                }
+            >
+                <Typography.Paragraph type="secondary">移除後他就看不到這個店家的任何資料。之後可以再邀請回來。</Typography.Paragraph>
+            </Modal>
 
-            <Dialog open={leaving} onOpenChange={setLeaving}>
-                <DialogContent className="max-w-md">
-                    <DialogHeader>
-                        <DialogTitle>離開「{ws?.name}」？</DialogTitle>
-                    </DialogHeader>
-                    <p className="text-sm text-muted-foreground">離開後就看不到這個店家的資料，要回來需要請管理員重新邀請。</p>
-                    <div className="flex justify-end gap-2">
-                        <Button variant="outline" onClick={() => setLeaving(false)}>取消</Button>
-                        <Button variant="destructive" onClick={leave}>離開</Button>
-                    </div>
-                </DialogContent>
-            </Dialog>
-        </div>
+            <Modal
+                open={leaving}
+                title={`離開「${ws?.name ?? ''}」？`}
+                onCancel={() => setLeaving(false)}
+                footer={
+                    <Flex justify="end" gap={8} wrap>
+                        <Button onClick={() => setLeaving(false)} autoInsertSpace={false}>
+                            取消
+                        </Button>
+                        <Button type="primary" danger onClick={leave} autoInsertSpace={false}>
+                            離開
+                        </Button>
+                    </Flex>
+                }
+            >
+                <Typography.Paragraph type="secondary">離開後就看不到這個店家的資料，要回來需要請管理員重新邀請。</Typography.Paragraph>
+            </Modal>
+        </Page>
     );
 }

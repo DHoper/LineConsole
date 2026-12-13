@@ -1,7 +1,5 @@
+import { Button, Modal } from 'antd';
 import type { ReactNode } from 'react';
-
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 interface ConfirmDialogProps {
     open: boolean;
@@ -16,21 +14,24 @@ interface ConfirmDialogProps {
 /** 刪除前再問一次 */
 export default function ConfirmDialog({ open, title, children, confirmText = '刪除', pending, onConfirm, onCancel }: ConfirmDialogProps) {
     return (
-        <Dialog open={open} onOpenChange={(o) => !o && onCancel()}>
-            <DialogContent className="max-w-md">
-                <DialogHeader>
-                    <DialogTitle>{title}</DialogTitle>
-                    {children && <DialogDescription asChild><div>{children}</div></DialogDescription>}
-                </DialogHeader>
-                <div className="flex justify-end gap-2">
-                    <Button variant="outline" onClick={onCancel}>
+        <Modal
+            open={open}
+            title={title}
+            onCancel={onCancel}
+            width={{ xs: '100%', sm: 440 }}
+            destroyOnHidden
+            footer={
+                <div className="flex flex-wrap justify-end gap-2">
+                    <Button autoInsertSpace={false} onClick={onCancel}>
                         取消
                     </Button>
-                    <Button variant="destructive" disabled={pending} onClick={onConfirm}>
+                    <Button autoInsertSpace={false} type="primary" danger loading={pending} disabled={pending} onClick={onConfirm}>
                         {confirmText}
                     </Button>
                 </div>
-            </DialogContent>
-        </Dialog>
+            }
+        >
+            {children && <div className="text-gray-600 dark:text-gray-300 [&_p]:m-0">{children}</div>}
+        </Modal>
     );
 }

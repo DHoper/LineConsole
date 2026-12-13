@@ -1,12 +1,5 @@
-import { format, isValid, parseISO } from "date-fns";
-import { Calendar as CalendarIcon } from "lucide-react";
-import { useState } from "react";
-
-import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
-import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { cn } from "@/libs/ui/utils";
+import { DatePicker, Form } from "antd";
+import dayjs from "dayjs";
 
 interface Props {
     startAt: string;
@@ -15,46 +8,23 @@ interface Props {
 }
 
 export function DateRangePicker({ startAt, endAt, onChange }: Props) {
-    const [open, setOpen] = useState(false);
-
-    const parsedStart = isValid(parseISO(startAt)) ? parseISO(startAt) : undefined;
-    const parsedEnd = isValid(parseISO(endAt)) ? parseISO(endAt) : undefined;
+    const start = startAt && dayjs(startAt).isValid() ? dayjs(startAt) : null;
+    const end = endAt && dayjs(endAt).isValid() ? dayjs(endAt) : null;
 
     return (
-        <div className="space-y-2">
-            <Label className="text-sm">排程時間</Label>
-            <Popover open={open} onOpenChange={setOpen}>
-                <PopoverTrigger asChild>
-                    <Button
-                        variant="outline"
-                        className={cn("w-full justify-start text-left font-normal")}
-                    >
-                        <CalendarIcon className="mr-2 h-4 w-4" />
-                        {parsedStart && parsedEnd ? (
-                            `${format(parsedStart, "yyyy/MM/dd")} ~ ${format(parsedEnd, "yyyy/MM/dd")}`
-                        ) : (
-                            <span className="text-muted-foreground">請選擇日期區間</span>
-                        )}
-                    </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0">
-                    <Calendar
-                        mode="range"
-                        selected={{ from: parsedStart, to: parsedEnd }}
-                        onSelect={(range: { from?: Date; to?: Date } | undefined) => {
-                            if (range?.from && range?.to) {
-                                onChange({
-                                    startAt: range.from.toISOString(),
-                                    endAt: range.to.toISOString(),
-                                });
-                                setOpen(false);
-                            }
-                        }}
-                        numberOfMonths={2}
-                        autoFocus
-                    />
-                </PopoverContent>
-            </Popover>
-        </div>
+        <Form.Item label="排程時間" layout="vertical">
+            <DatePicker.RangePicker
+                className="w-full"
+                format="YYYY/MM/DD"
+                value={[start, end]}
+                placeholder={["開始日期", "結束日期"]}
+                onChange={(range) => {
+                    const [from, to] = range ?? [];
+                    if (from && to) {
+                        onChange({ startAt: from.startOf("day").toISOString(), endAt: to.startOf("day").toISOString() });
+                    }
+                }}
+            />
+        </Form.Item>
     );
 }

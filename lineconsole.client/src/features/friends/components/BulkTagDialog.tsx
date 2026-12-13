@@ -1,10 +1,9 @@
+import { Alert, Modal, Typography } from 'antd';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { type Tag, useChangeFriendTags } from '@/features/tags/api/tagsAPI';
 import { TagPicker } from '@/features/tags/components/TagChip';
+import { toast } from '@/libs/ui/toast';
 
 import { formatNumber } from '../utils/format';
 
@@ -38,25 +37,22 @@ export default function BulkTagDialog({ accountId, mode, friendIds, tags, onClos
     };
 
     return (
-        <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-w-md">
-                <DialogHeader>
-                    <DialogTitle>{adding ? '貼上標籤' : '拿掉標籤'}</DialogTitle>
-                    <DialogDescription>
-                        {adding ? `替選取的 ${formatNumber(friendIds.length)} 位好友貼上：` : `從選取的 ${formatNumber(friendIds.length)} 位好友身上拿掉：`}
-                    </DialogDescription>
-                </DialogHeader>
+        <Modal
+            open
+            title={adding ? '貼上標籤' : '拿掉標籤'}
+            onCancel={onClose}
+            cancelText="取消"
+            okText={adding ? '貼上' : '拿掉'}
+            okButtonProps={{ danger: !adding, disabled: change.isPending, loading: change.isPending }}
+            onOk={submit}
+        >
+            <div className="flex flex-col gap-3">
+                <Typography.Paragraph type="secondary" className="!mb-0">
+                    {adding ? `替選取的 ${formatNumber(friendIds.length)} 位好友貼上：` : `從選取的 ${formatNumber(friendIds.length)} 位好友身上拿掉：`}
+                </Typography.Paragraph>
                 <TagPicker tags={tags} value={tagIds} onChange={setTagIds} aria-label="標籤" />
-                {adding && <p className="text-xs text-muted-foreground">已經有的標籤不會重複貼。符合分眾選單規則的好友，選單會自動換。</p>}
-                <div className="flex justify-end gap-2">
-                    <Button variant="outline" onClick={onClose}>
-                        取消
-                    </Button>
-                    <Button onClick={submit} disabled={change.isPending} variant={adding ? 'default' : 'destructive'}>
-                        {adding ? '貼上' : '拿掉'}
-                    </Button>
-                </div>
-            </DialogContent>
-        </Dialog>
+                {adding && <Alert type="info" showIcon title="已經有的標籤不會重複貼。符合分眾選單規則的好友，選單會自動換。" />}
+            </div>
+        </Modal>
     );
 }

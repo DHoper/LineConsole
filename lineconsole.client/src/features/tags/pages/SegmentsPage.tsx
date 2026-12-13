@@ -1,24 +1,22 @@
-import { ArrowDown, ArrowRight, ArrowUp, Loader2, Pencil, Plus, RefreshCw, Trash2, UsersRound } from 'lucide-react';
+import { Alert, Button, Card, Empty, Flex, Form, Grid, Input, Modal, Select, Space, Spin, Statistic, Tabs, Tag as AntTag, Tooltip, Typography } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { ArrowDown, ArrowRight, ArrowUp, LayoutGrid, Pencil, Plus, RefreshCw, Trash2, UsersRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { toast } from 'sonner';
 
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import Page from '@/components/Page';
+import ResponsiveTable from '@/components/ResponsiveTable';
 import { useCurrentAccount } from '@/features/accounts/stores/currentAccount';
 import { formatDateTime, formatNumber } from '@/features/friends/utils/format';
 import { useRichMenuList } from '@/features/richMenu/api/useRichMenuQuery';
 import { errorMessageOf } from '@/libs/http/axiosClient';
+import { toast } from '@/libs/ui/toast';
 
 import {
     emptyConditions,
     type Segment,
     type SegmentConditions,
+    type SegmentMenuRule,
     type SegmentMenuStatus,
     type Tag,
     useDeleteSegment,
@@ -42,79 +40,123 @@ export default function SegmentsPage() {
     const accountId = account?.id ?? '';
     const { data: segments = [], isLoading } = useSegments(accountId);
     const { data: tags = [] } = useTags(accountId);
+    const { data: menuStatus } = useSegmentMenus(accountId);
     const [editing, setEditing] = useState<Segment | 'new' | null>(null);
     const [deleting, setDeleting] = useState<Segment | null>(null);
     const remove = useDeleteSegment(accountId);
 
     if (!account) return <NoAccount title="分眾" />;
 
+    const actionsOf = (s: Segment) => (
+        <Space size={4}>
+            <Tooltip title="編輯">
+                <Button type="text" aria-label={`編輯「${s.name}」`} icon={<Pencil size={16} />} onClick={() => setEditing(s)} />
+            </Tooltip>
+            <Tooltip title={s.usedByMenuRule ? '下面的圖文選單規則還在用，先刪掉那條規則' : '刪除'}>
+                <Button
+                    type="text"
+                    danger
+                    aria-label={`刪除「${s.name}」`}
+                    disabled={s.usedByMenuRule}
+                    icon={<Trash2 size={16} />}
+                    onClick={() => setDeleting(s)}
+                />
+            </Tooltip>
+        </Space>
+    );
+
+    const columns: ColumnsType<Segment> = [
+        { title: '名稱', key: 'name', render: (_, s) => <span className="font-medium">{s.name}</span> },
+        { title: '條件', key: 'summary', render: (_, s) => <Typography.Text type="secondary">{s.summary}</Typography.Text> },
+        { title: '符合人數', key: 'count', align: 'right', render: (_, s) => <span className="tabular-nums">{formatNumber(s.count)}</span> },
+        { title: '', key: 'actions', align: 'right', width: 96, render: (_, s) => actionsOf(s) },
+    ];
+
+    const ruleCount = menuStatus?.rules.length ?? 0;
+
     return (
-        <div className="p-6 space-y-6 max-w-5xl mx-auto">
-            <div>
-                <h1 className="text-2xl font-bold">分眾</h1>
-                <p className="text-sm text-muted-foreground mt-1">
-                    用<Link to="/tags" className="underline underline-offset-2">標籤</Link>組合出一群人，給他們看不同的圖文選單。人數只算目前還在追蹤的好友，好友的標籤一變就自動重算。
-                </p>
-            </div>
-
-            <Card>
-                <CardHeader className="flex flex-row items-start justify-between gap-4">
-                    <div className="space-y-1.5">
-                        <CardTitle className="text-base">分眾列表</CardTitle>
-                        <CardDescription>例如「VIP 或常客」、「對優惠有興趣、還不是常客」、「最近 7 天加入」。</CardDescription>
-                    </div>
-                    <Button size="sm" onClick={() => setEditing('new')}>
-                        <Plus className="h-4 w-4" />
-                        新增分眾
-                    </Button>
-                </CardHeader>
-                <CardContent>
-                    {isLoading ? (
-                        <p className="text-sm text-muted-foreground">載入中...</p>
-                    ) : segments.length === 0 ? (
-                        <p className="py-8 text-center text-sm text-muted-foreground">還沒有分眾。{tags.length === 0 && '先到「標籤」新增幾個標籤，再回來組合。'}</p>
-                    ) : (
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>名稱</TableHead>
-                                    <TableHead>條件</TableHead>
-                                    <TableHead className="text-right">符合人數</TableHead>
-                                    <TableHead className="w-24" />
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {segments.map((s) => (
-                                    <TableRow key={s.id}>
-                                        <TableCell className="font-medium">{s.name}</TableCell>
-                                        <TableCell className="whitespace-normal text-sm text-muted-foreground">{s.summary}</TableCell>
-                                        <TableCell className="text-right tabular-nums">{formatNumber(s.count)}</TableCell>
-                                        <TableCell>
-                                            <div className="flex justify-end gap-1">
-                                                <Button variant="ghost" size="icon" aria-label={`編輯「${s.name}」`} onClick={() => setEditing(s)}>
-                                                    <Pencil className="h-4 w-4" />
-                                                </Button>
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    aria-label={`刪除「${s.name}」`}
-                                                    disabled={s.usedByMenuRule}
-                                                    title={s.usedByMenuRule ? '下面的圖文選單規則還在用，先刪掉那條規則' : undefined}
-                                                    onClick={() => setDeleting(s)}
-                                                >
-                                                    <Trash2 className="h-4 w-4" />
-                                                </Button>
+        <Page
+            title="分眾"
+            description={
+                <>
+                    用<Link to="/tags">標籤</Link>組合出一群人，給他們看不同的圖文選單。人數只算目前還在追蹤的好友，好友的標籤一變就自動重算。
+                </>
+            }
+            extra={
+                <Button type="primary" icon={<Plus size={16} />} onClick={() => setEditing('new')}>
+                    新增分眾
+                </Button>
+            }
+        >
+            <Tabs
+                defaultActiveKey="segments"
+                items={[
+                    {
+                        key: 'segments',
+                        label: (
+                            <span className="inline-flex items-center gap-1.5">
+                                <UsersRound size={16} />
+                                分眾列表
+                                {segments.length > 0 && <AntTag className="!me-0">{segments.length}</AntTag>}
+                            </span>
+                        ),
+                        children: (
+                            <Card title="分眾列表">
+                                <Typography.Paragraph type="secondary" className="!mb-3 text-sm">
+                                    例如「VIP 或常客」、「對優惠有興趣、還不是常客」、「最近 7 天加入」。
+                                </Typography.Paragraph>
+                                <ResponsiveTable<Segment>
+                                    rowKey="id"
+                                    loading={isLoading}
+                                    dataSource={segments}
+                                    columns={columns}
+                                    pagination={segments.length > 20 ? { pageSize: 20 } : false}
+                                    locale={{
+                                        emptyText: (
+                                            <Empty className="py-6" description={<>還沒有分眾。{tags.length === 0 && '先到「標籤」新增幾個標籤，再回來組合。'}</>}>
+                                                {tags.length === 0 ? (
+                                                    <Link to="/tags">
+                                                        <Button>去新增標籤</Button>
+                                                    </Link>
+                                                ) : (
+                                                    <Button type="primary" icon={<Plus size={16} />} onClick={() => setEditing('new')}>
+                                                        新增分眾
+                                                    </Button>
+                                                )}
+                                            </Empty>
+                                        ),
+                                    }}
+                                    mobileCard={(s) => (
+                                        <Card size="small">
+                                            <Flex align="start" justify="space-between" gap={8}>
+                                                <div className="min-w-0">
+                                                    <div className="font-medium">{s.name}</div>
+                                                    <div className="mt-1 text-sm text-gray-500">{s.summary}</div>
+                                                </div>
+                                                {actionsOf(s)}
+                                            </Flex>
+                                            <div className="mt-2 text-sm">
+                                                符合 <span className="font-semibold tabular-nums">{formatNumber(s.count)}</span> 位
                                             </div>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    )}
-                </CardContent>
-            </Card>
-
-            <SegmentMenusCard accountId={accountId} segments={segments} />
+                                        </Card>
+                                    )}
+                                />
+                            </Card>
+                        ),
+                    },
+                    {
+                        key: 'menus',
+                        label: (
+                            <span className="inline-flex items-center gap-1.5">
+                                <LayoutGrid size={16} />
+                                分眾圖文選單
+                                {ruleCount > 0 && <AntTag className="!me-0">{ruleCount}</AntTag>}
+                            </span>
+                        ),
+                        children: <SegmentMenusCard accountId={accountId} segments={segments} />,
+                    },
+                ]}
+            />
 
             {editing && <SegmentDialog accountId={accountId} tags={tags} segment={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
 
@@ -135,7 +177,7 @@ export default function SegmentsPage() {
             >
                 <p>只會刪掉這個條件組合，好友和標籤都不受影響。</p>
             </ConfirmDialog>
-        </div>
+        </Page>
     );
 }
 
@@ -179,8 +221,7 @@ function SegmentDialog({ accountId, tags, segment, onClose }: { accountId: strin
         return map;
     };
 
-    const submit = (e: React.FormEvent) => {
-        e.preventDefault();
+    const submit = () => {
         if (!name.trim()) {
             toast.warning('請輸入分眾名稱');
             return;
@@ -201,98 +242,100 @@ function SegmentDialog({ accountId, tags, segment, onClose }: { accountId: strin
     };
 
     return (
-        <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-                <DialogHeader>
-                    <DialogTitle>{segment ? '編輯分眾' : '新增分眾'}</DialogTitle>
-                </DialogHeader>
-                <form onSubmit={submit} className="space-y-5">
-                    <div className="space-y-1.5">
-                        <Label htmlFor="segment-name">名稱</Label>
-                        <Input id="segment-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={50} placeholder="例如：VIP 與常客" autoFocus />
-                    </div>
+        <Modal open title={segment ? '編輯分眾' : '新增分眾'} onCancel={onClose} footer={null} width={{ xs: '100%', md: 720 }} destroyOnHidden>
+            <Form layout="vertical" onFinish={submit} className="pt-2">
+                <Form.Item label="名稱" htmlFor="segment-name">
+                    <Input id="segment-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={50} showCount placeholder="例如：VIP 與常客" autoFocus />
+                </Form.Item>
 
-                    <div className="space-y-3">
-                        <p className="text-sm font-medium">條件（下面全部都要符合；沒填的不限制）</p>
-                        {tags.length === 0 && <p className="text-sm text-muted-foreground">還沒有標籤，只能用加入天數。</p>}
-                        {tags.length > 0 &&
-                            GROUPS.map((g) => (
-                                <div key={g.key} className="grid gap-1.5 sm:grid-cols-[8rem_1fr] sm:items-start">
-                                    <Label htmlFor={`segment-${g.key}`} className="sm:pt-2.5">
-                                        {g.label}
-                                    </Label>
-                                    <div className="space-y-1">
-                                        <TagPicker
-                                            id={`segment-${g.key}`}
-                                            aria-label={g.label}
-                                            tags={tags}
-                                            value={conditions[g.key]}
-                                            disabled={disabledFor(g.key)}
-                                            onChange={(ids) => setConditions((c) => ({ ...c, [g.key]: ids }))}
-                                        />
-                                        <p className="text-xs text-muted-foreground">{g.hint}</p>
-                                    </div>
-                                </div>
-                            ))}
-                        <div className="grid gap-1.5 sm:grid-cols-[8rem_1fr] sm:items-center">
-                            <Label htmlFor="segment-days">最近加入</Label>
-                            <div className="flex items-center gap-2 text-sm">
-                                <Input
-                                    id="segment-days"
-                                    inputMode="numeric"
-                                    value={daysText}
-                                    onChange={(e) => setDaysText(e.target.value.replace(/[^\d]/g, ''))}
-                                    className="w-24"
-                                    placeholder="不限"
-                                    aria-invalid={!daysValid}
+                <Card size="small" title="條件" className="!mb-4" extra={<Typography.Text type="secondary" className="text-xs">下面全部都要符合；沒填的不限制</Typography.Text>}>
+                    {tags.length === 0 && <Alert type="info" showIcon className="!mb-3" title="還沒有標籤，只能用加入天數。" />}
+                    {tags.length > 0 &&
+                        GROUPS.map((g) => (
+                            <Form.Item key={g.key} label={g.label} htmlFor={`segment-${g.key}`} extra={g.hint}>
+                                <TagPicker
+                                    id={`segment-${g.key}`}
+                                    aria-label={g.label}
+                                    tags={tags}
+                                    value={conditions[g.key]}
+                                    disabled={disabledFor(g.key)}
+                                    onChange={(ids) => setConditions((c) => ({ ...c, [g.key]: ids }))}
                                 />
-                                <span className="text-muted-foreground">天內加入好友（含解除封鎖）</span>
-                            </div>
+                            </Form.Item>
+                        ))}
+                    <Form.Item
+                        label="最近加入"
+                        htmlFor="segment-days"
+                        className="!mb-0"
+                        validateStatus={daysValid ? undefined : 'error'}
+                        help={daysValid ? undefined : '請填 1 到 3650'}
+                    >
+                        <Flex align="center" gap={8} wrap>
+                            <Input
+                                id="segment-days"
+                                inputMode="numeric"
+                                value={daysText}
+                                onChange={(e) => setDaysText(e.target.value.replace(/[^\d]/g, ''))}
+                                className="!w-24"
+                                placeholder="不限"
+                                aria-invalid={!daysValid}
+                            />
+                            <Typography.Text type="secondary">天內加入好友（含解除封鎖）</Typography.Text>
+                        </Flex>
+                    </Form.Item>
+                </Card>
+
+                <Card size="small" className="!mb-4 bg-gray-50 dark:bg-white/5" aria-live="polite">
+                    {preview.isError ? (
+                        <Alert type="error" showIcon title={errorMessageOf(preview.error) ?? '條件有問題，請檢查'} />
+                    ) : !preview.data ? (
+                        <Flex align="center" gap={8} className="text-gray-500">
+                            <Spin size="small" />
+                            計算中...
+                        </Flex>
+                    ) : (
+                        <div className={preview.isFetching ? 'opacity-70 transition-opacity' : ''}>
+                            <Statistic
+                                title={
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <UsersRound size={14} />
+                                        目前符合
+                                    </span>
+                                }
+                                value={preview.data.count}
+                                formatter={(v) => formatNumber(Number(v))}
+                                suffix="位好友"
+                            />
+                            <Typography.Paragraph type="secondary" className="!mt-1 !mb-0">
+                                {preview.data.summary}
+                            </Typography.Paragraph>
+                            {preview.data.sample.length > 0 && (
+                                <Typography.Paragraph type="secondary" className="!mt-2 !mb-0 text-xs">
+                                    例如：{preview.data.sample.map((f) => f.displayName ?? '（未取得名稱）').join('、')}
+                                    {preview.data.count > preview.data.sample.length && ' …'}
+                                </Typography.Paragraph>
+                            )}
                         </div>
-                    </div>
+                    )}
+                </Card>
 
-                    <div className="rounded-lg border bg-muted/40 p-4 text-sm" aria-live="polite">
-                        {preview.isError ? (
-                            <p className="text-red-600 dark:text-red-400">{errorMessageOf(preview.error) ?? '條件有問題，請檢查'}</p>
-                        ) : !preview.data ? (
-                            <p className="text-muted-foreground">計算中...</p>
-                        ) : (
-                            <div className={preview.isFetching ? 'opacity-70 transition-opacity' : ''}>
-                                <div className="flex items-baseline gap-2">
-                                    <UsersRound className="h-4 w-4 self-center text-muted-foreground" />
-                                    <span>目前符合</span>
-                                    <span className="text-xl font-semibold tabular-nums">{formatNumber(preview.data.count)}</span>
-                                    <span>位好友</span>
-                                </div>
-                                <p className="mt-1 text-muted-foreground">{preview.data.summary}</p>
-                                {preview.data.sample.length > 0 && (
-                                    <p className="mt-2 text-xs text-muted-foreground">
-                                        例如：{preview.data.sample.map((f) => f.displayName ?? '（未取得名稱）').join('、')}
-                                        {preview.data.count > preview.data.sample.length && ' …'}
-                                    </p>
-                                )}
-                            </div>
-                        )}
-                    </div>
-
-                    <div className="flex justify-end gap-2">
-                        <Button type="button" variant="outline" onClick={onClose}>
-                            取消
-                        </Button>
-                        <Button type="submit" disabled={save.isPending}>
-                            儲存
-                        </Button>
-                    </div>
-                </form>
-            </DialogContent>
-        </Dialog>
+                <Flex justify="end" gap={8} wrap>
+                    <Button autoInsertSpace={false} onClick={onClose}>
+                        取消
+                    </Button>
+                    <Button autoInsertSpace={false} type="primary" htmlType="submit" loading={save.isPending}>
+                        儲存
+                    </Button>
+                </Flex>
+            </Form>
+        </Modal>
     );
 }
 
 // ---------- 依分眾顯示不同圖文選單 ----------
 
 function SegmentMenusCard({ accountId, segments }: { accountId: string; segments: Segment[] }) {
-    const { data: status } = useSegmentMenus(accountId);
+    const { data: status, isLoading } = useSegmentMenus(accountId);
     const actions = useSegmentMenuActions(accountId);
     const [adding, setAdding] = useState(false);
     const [deleting, setDeleting] = useState<string | null>(null);
@@ -305,62 +348,95 @@ function SegmentMenusCard({ accountId, segments }: { accountId: string; segments
         actions.reorder.mutate(ids, { onSuccess: () => toast.success('已調整順序，正在重新套用') });
     };
 
+    const order = (i: number) => (
+        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-medium tabular-nums dark:bg-white/10">{i + 1}</span>
+    );
+    const ruleText = (r: SegmentMenuRule) => (
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+            <span className="font-medium">{r.segmentName}</span>
+            <span className="text-gray-500">（{formatNumber(r.segmentCount)} 位）</span>
+            <ArrowRight size={16} className="shrink-0 text-gray-400" aria-label="看到" />
+            <span className="font-medium">{r.richMenuName}</span>
+        </div>
+    );
+    const applied = (r: SegmentMenuRule) => <span className="text-xs text-gray-500">{formatNumber(r.applied)} 位正在看這個選單</span>;
+    const actionsOf = (i: number) => (
+        <Space size={4}>
+            <Tooltip title="往上移">
+                <Button type="text" aria-label="往上移" icon={<ArrowUp size={16} />} disabled={i === 0 || actions.reorder.isPending} onClick={() => move(i, -1)} />
+            </Tooltip>
+            <Tooltip title="往下移">
+                <Button
+                    type="text"
+                    aria-label="往下移"
+                    icon={<ArrowDown size={16} />}
+                    disabled={i === rules.length - 1 || actions.reorder.isPending}
+                    onClick={() => move(i, 1)}
+                />
+            </Tooltip>
+            <Tooltip title="刪除">
+                <Button type="text" danger aria-label="刪除規則" icon={<Trash2 size={16} />} onClick={() => setDeleting(rules[i].id)} />
+            </Tooltip>
+        </Space>
+    );
+
+    const columns: ColumnsType<SegmentMenuRule> = [
+        { title: '順序', key: 'order', width: 64, render: (_, __, i) => order(i) },
+        { title: '符合這個分眾 → 看到這個選單', key: 'rule', render: (_, r) => ruleText(r) },
+        { title: '正在看', key: 'applied', render: (_, r) => applied(r) },
+        { title: '', key: 'actions', align: 'right', width: 132, render: (_, __, i) => actionsOf(i) },
+    ];
+
     return (
-        <Card>
-            <CardHeader className="flex flex-row items-start justify-between gap-4">
-                <div className="space-y-1.5">
-                    <CardTitle className="text-base">依分眾顯示不同圖文選單</CardTitle>
-                    <CardDescription>
-                        好友符合某個分眾，就看到指定的選單；同時符合好幾條，用排在最上面的。都不符合的人看預設選單（含排程切換）。
-                        好友的標籤變了，系統會自動幫他換選單。
-                    </CardDescription>
-                </div>
-                <Button size="sm" variant="outline" disabled={segments.length === 0} onClick={() => setAdding(true)}>
-                    <Plus className="h-4 w-4" />
+        <Card
+            title="依分眾顯示不同圖文選單"
+            extra={
+                <Button icon={<Plus size={16} />} disabled={segments.length === 0} onClick={() => setAdding(true)}>
                     新增規則
                 </Button>
-            </CardHeader>
-            <CardContent className="space-y-4">
-                {rules.length === 0 ? (
-                    <p className="py-6 text-center text-sm text-muted-foreground">
-                        {segments.length === 0 ? '先新增分眾，才能設定。' : '還沒有規則：所有好友都看預設選單。'}
-                    </p>
-                ) : (
-                    <ol className="divide-y rounded-md border">
-                        {rules.map((r, i) => (
-                            <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium tabular-nums">{i + 1}</span>
-                                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-sm">
-                                    <span className="font-medium">{r.segmentName}</span>
-                                    <span className="text-muted-foreground">（{formatNumber(r.segmentCount)} 位）</span>
-                                    <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-label="看到" />
-                                    <span className="font-medium">{r.richMenuName}</span>
-                                    <span className="text-xs text-muted-foreground">{formatNumber(r.applied)} 位正在看這個選單</span>
+            }
+        >
+            <div className="space-y-4">
+                <Alert
+                    type="info"
+                    showIcon
+                    title="好友符合某個分眾，就看到指定的選單；同時符合好幾條，用排在最上面的。都不符合的人看預設選單（含排程切換）。好友的標籤變了，系統會自動幫他換選單。"
+                />
+                <ResponsiveTable<SegmentMenuRule>
+                    rowKey="id"
+                    loading={isLoading}
+                    dataSource={rules}
+                    columns={columns}
+                    pagination={false}
+                    locale={{
+                        emptyText: (
+                            <Empty className="py-6" description={segments.length === 0 ? '先新增分眾，才能設定。' : '還沒有規則：所有好友都看預設選單。'}>
+                                {segments.length > 0 && (
+                                    <Button type="primary" icon={<Plus size={16} />} onClick={() => setAdding(true)}>
+                                        新增規則
+                                    </Button>
+                                )}
+                            </Empty>
+                        ),
+                    }}
+                    mobileCard={(r, i) => (
+                        <Card size="small">
+                            <Flex align="start" gap={8}>
+                                {order(i)}
+                                <div className="min-w-0 flex-1 space-y-1">
+                                    {ruleText(r)}
+                                    {applied(r)}
                                 </div>
-                                <div className="flex items-center gap-1">
-                                    <Button variant="ghost" size="icon" aria-label="往上移" disabled={i === 0 || actions.reorder.isPending} onClick={() => move(i, -1)}>
-                                        <ArrowUp className="h-4 w-4" />
-                                    </Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        aria-label="往下移"
-                                        disabled={i === rules.length - 1 || actions.reorder.isPending}
-                                        onClick={() => move(i, 1)}
-                                    >
-                                        <ArrowDown className="h-4 w-4" />
-                                    </Button>
-                                    <Button variant="ghost" size="icon" aria-label="刪除規則" onClick={() => setDeleting(r.id)}>
-                                        <Trash2 className="h-4 w-4" />
-                                    </Button>
-                                </div>
-                            </li>
-                        ))}
-                    </ol>
-                )}
+                            </Flex>
+                            <Flex justify="end" className="mt-2">
+                                {actionsOf(i)}
+                            </Flex>
+                        </Card>
+                    )}
+                />
 
                 {status && <SyncStatus status={status} pending={actions.sync.isPending} onSync={() => actions.sync.mutate(undefined, { onSuccess: () => toast.success('開始重新套用') })} />}
-            </CardContent>
+            </div>
 
             {adding && <AddMenuRuleDialog accountId={accountId} segments={segments} onClose={() => setAdding(false)} />}
 
@@ -389,29 +465,47 @@ function SyncStatus({ status, pending, onSync }: { status: SegmentMenuStatus; pe
     const job = status.lastSync;
     const p = status.progress;
     const running = job?.status === 'pending' || job?.status === 'running';
+    const isMobile = Grid.useBreakpoint().md === false;
 
+    let type: 'info' | 'success' | 'error' = 'info';
     let text: React.ReactNode = '還沒有套用過。';
     if (running) {
         text = (
-            <span className="inline-flex items-center gap-2">
-                <Loader2 className="h-4 w-4 animate-spin" />
+            <span className="inline-flex flex-wrap items-center gap-2">
+                <Spin size="small" />
                 正在套用到 LINE…{p && `已處理 ${formatNumber(p.linked + p.unlinked + p.unchanged)} / ${formatNumber(p.following)} 位`}
             </span>
         );
     } else if (job?.status === 'succeeded') {
+        type = 'success';
         text = `上次套用：${formatDateTime(job.completedAt)}${p ? `・換選單 ${formatNumber(p.linked)} 位、回到預設 ${formatNumber(p.unlinked)} 位、不用變 ${formatNumber(p.unchanged)} 位` : ''}`;
     } else if (job?.status === 'failed') {
-        text = <span className="text-red-600 dark:text-red-400">上次套用失敗：{job.lastError ?? '原因不明'}。可以按「重新套用」再試一次。</span>;
+        type = 'error';
+        text = `上次套用失敗：${job.lastError ?? '原因不明'}。可以按「重新套用」再試一次。`;
     }
 
+    const button = (
+        <Button size="small" icon={<RefreshCw size={14} />} disabled={running || pending} loading={pending} onClick={onSync}>
+            重新套用
+        </Button>
+    );
+    // 手機上按鈕放到文字下面，文字才不會被擠成一長條
     return (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-muted/40 px-4 py-3 text-sm">
-            <span className="text-muted-foreground">{text}</span>
-            <Button size="sm" variant="outline" disabled={running || pending} onClick={onSync}>
-                <RefreshCw className="h-4 w-4" />
-                重新套用
-            </Button>
-        </div>
+        <Alert
+            type={type}
+            showIcon={!running}
+            title={
+                isMobile ? (
+                    <div className="space-y-2">
+                        <div>{text}</div>
+                        {button}
+                    </div>
+                ) : (
+                    text
+                )
+            }
+            action={isMobile ? undefined : button}
+        />
     );
 }
 
@@ -422,8 +516,7 @@ function AddMenuRuleDialog({ accountId, segments, onClose }: { accountId: string
     const menuList = menus?.data ?? [];
     const { create } = useSegmentMenuActions(accountId);
 
-    const submit = (e: React.FormEvent) => {
-        e.preventDefault();
+    const submit = () => {
         if (!segmentId || !richMenuId) {
             toast.warning('請選擇分眾和圖文選單');
             return;
@@ -440,59 +533,47 @@ function AddMenuRuleDialog({ accountId, segments, onClose }: { accountId: string
     };
 
     return (
-        <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-w-md">
-                <DialogHeader>
-                    <DialogTitle>新增圖文選單規則</DialogTitle>
-                </DialogHeader>
-                <form onSubmit={submit} className="space-y-4">
-                    <div className="space-y-1.5">
-                        <Label>符合這個分眾的好友</Label>
-                        <Select value={segmentId} onValueChange={setSegmentId}>
-                            <SelectTrigger className="w-full" aria-label="分眾">
-                                <SelectValue placeholder="選擇分眾" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {segments.map((s) => (
-                                    <SelectItem key={s.id} value={s.id}>
-                                        {s.name}（{formatNumber(s.count)} 位）
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label>就看到這個圖文選單</Label>
-                        <Select value={richMenuId} onValueChange={setRichMenuId} disabled={isLoading}>
-                            <SelectTrigger className="w-full" aria-label="圖文選單">
-                                <SelectValue placeholder={isLoading ? '載入中...' : '選擇圖文選單'} />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {menuList.map((m) => (
-                                    <SelectItem key={m.richMenuId} value={m.richMenuId}>
-                                        {m.name}
-                                        {m.selected && '（目前的預設）'}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                        {!isLoading && menuList.length === 0 && (
-                            <p className="text-xs text-muted-foreground">
-                                還沒有圖文選單，先到<Link to="/rich-menu" className="underline underline-offset-2">圖文選單</Link>建立一個。
-                            </p>
-                        )}
-                    </div>
-                    <p className="text-xs text-muted-foreground">新的規則排在最後面。儲存後系統會在背景把選單套用到符合的好友，人多的話要等一下。</p>
-                    <div className="flex justify-end gap-2">
-                        <Button type="button" variant="outline" onClick={onClose}>
-                            取消
-                        </Button>
-                        <Button type="submit" disabled={create.isPending}>
-                            儲存
-                        </Button>
-                    </div>
-                </form>
-            </DialogContent>
-        </Dialog>
+        <Modal open title="新增圖文選單規則" onCancel={onClose} footer={null} width={{ xs: '100%', sm: 480 }} destroyOnHidden>
+            <Form layout="vertical" onFinish={submit} className="pt-2">
+                <Form.Item label="符合這個分眾的好友">
+                    <Select
+                        value={segmentId || undefined}
+                        onChange={setSegmentId}
+                        aria-label="分眾"
+                        placeholder="選擇分眾"
+                        options={segments.map((s) => ({ value: s.id, label: `${s.name}（${formatNumber(s.count)} 位）` }))}
+                    />
+                </Form.Item>
+                <Form.Item
+                    label="就看到這個圖文選單"
+                    help={
+                        !isLoading && menuList.length === 0 ? (
+                            <>
+                                還沒有圖文選單，先到<Link to="/rich-menu">圖文選單</Link>建立一個。
+                            </>
+                        ) : undefined
+                    }
+                >
+                    <Select
+                        value={richMenuId || undefined}
+                        onChange={setRichMenuId}
+                        disabled={isLoading}
+                        loading={isLoading}
+                        aria-label="圖文選單"
+                        placeholder={isLoading ? '載入中...' : '選擇圖文選單'}
+                        options={menuList.map((m) => ({ value: m.richMenuId, label: `${m.name}${m.selected ? '（目前的預設）' : ''}` }))}
+                    />
+                </Form.Item>
+                <Alert type="info" showIcon className="!mb-4" title="新的規則排在最後面。儲存後系統會在背景把選單套用到符合的好友，人多的話要等一下。" />
+                <Flex justify="end" gap={8} wrap>
+                    <Button autoInsertSpace={false} onClick={onClose}>
+                        取消
+                    </Button>
+                    <Button autoInsertSpace={false} type="primary" htmlType="submit" loading={create.isPending}>
+                        儲存
+                    </Button>
+                </Flex>
+            </Form>
+        </Modal>
     );
 }
