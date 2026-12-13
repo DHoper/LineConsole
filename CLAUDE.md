@@ -33,4 +33,4 @@ LINE 官方帳號管理平台（付費 SaaS）。使用者是初學者，跟他�
 - 後端 .NET 10：`LineConsole.Domain` → `Application` → `Infrastructure`（EF Core、LINE、Identity）→ `Server`（API、中介層、前端靜態檔）。
 - 前端 `lineconsole.client`：React 19＋Vite＋shadcn/ui，建置後放進 `LineConsole.Server/wwwroot`。
 - 模式：`Demo`（模擬 LINE＋展示資料）、`Live`（真的 LINE＋PostgreSQL 必填）。
-- 正式環境：CloudFront → 主機 Caddy → 容器 :8080 → RDS。程式只接受帶 `X-Origin-Verify` 的請求（`Security/EdgeProxyMiddleware.cs`）。
+- 正式環境：CloudFront → 主機 Caddy → 容器 :8080 → 同一台主機上的 PostgreSQL 容器（每天備份到 S3）。程式只接受帶 `X-Origin-Verify` 的請求（`Security/EdgeProxyMiddleware.cs`）。

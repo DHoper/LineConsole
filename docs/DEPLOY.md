@@ -63,5 +63,6 @@ New repository variable：名稱 `DEPLOY_ENABLED`，值 `true`。
 | Deploy 標紅色 | CloudWatch 日誌群組 `/protogonos/lineconsole`，看程式啟動錯誤 |
 | 網站 502/503 | 程式掛了或還在啟動：同上；主機上 `docker compose ps`（RUNBOOK 有登入方式） |
 | 網站 403「請透過正式網址連線」 | CloudFront 的驗證標頭和 SSM 的 `OriginSecret` 對不上 |
-| `/readyz` 不是 Healthy | 資料庫連不上：RDS 主控台看狀態、連線字串參數 |
+| `/readyz` 不是 Healthy | 資料庫連不上：主機上 `docker compose ps` 看 postgres 是否 healthy；CloudWatch `/protogonos/host` 的 postgres 日誌 |
+| 資料不見、要還原 | protogonos-infra 的 `docs/RUNBOOK.md`「資料庫還原」：從 S3 每天的備份還原 |
 | 要退回上一版 | GitHub revert 那個 commit 推上 main；急的話在 ECR 把 `:main` 標籤指回上一個版本號 |

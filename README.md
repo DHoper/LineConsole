@@ -91,7 +91,7 @@ docker compose up --build
 | 認證 | ASP.NET Identity＋JWT |
 | 外部整合 | LINE Messaging API |
 | 測試、CI | xUnit v3（單元、整合，SQLite 與 PostgreSQL 各跑一次）、Playwright（端對端）、GitHub Actions |
-| 部署 | AWS 東京：CloudFront → EC2（Docker、Caddy）→ RDS PostgreSQL；雲端藍圖在 `DHoper/protogonos-infra` |
+| 部署 | AWS 東京：CloudFront → EC2（Docker：Caddy、程式、PostgreSQL）；雲端藍圖在 `DHoper/protogonos-infra` |
 
 ---
 

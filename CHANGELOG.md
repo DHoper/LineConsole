@@ -32,7 +32,8 @@
 - `CLAUDE.md`、`docs/`：給之後的會話接手用。
 
 **雲端（在 `DHoper/protogonos-infra`，分支 `infra/lineconsole`，等核准）**
-- 東京共用主機 EC2 t4g.small＋RDS PostgreSQL 17 db.t4g.micro、CloudFront、ECR、媒體 S3、SES，約 US$45/月。
+- 東京共用主機 EC2 t4g.small（PostgreSQL 17 裝在主機上、每天備份到 S3）、CloudFront、ECR、媒體 S3、SES，約 US$22–23/月。
+- 主機上的設定在本機用 Docker 預演過：程式以正式模式連上資料庫、自動建表、註冊登入正常；備份檔還原到全新的資料庫，資料完整。
 
 ### M3 好友、LINE Webhook、概覽儀表板
 

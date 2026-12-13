@@ -49,7 +49,7 @@
 
 - **繼續用 .NET 10（LTS）＋ React 19**：`revamp` 已經有 88 個測試保護的成果，換 Node 要整個重寫、沒有好處。版本全部升到最新修補版。
 - **資料庫 PostgreSQL**：AWS 上最便宜、最通用；SQL Server 在 AWS 要付授權費。
-- **雲端照 protogonos-infra 原本的規劃**：東京共用主機 EC2 t4g.small＋RDS PostgreSQL，前面接 CloudFront。所有雲端變更寫在 `DHoper/protogonos-infra`，花錢的要你在 GitHub 按核准。
+- **雲端照 protogonos-infra 原本的規劃**：東京共用主機 EC2 t4g.small，PostgreSQL 先裝在主機上（每天備份到 S3），前面接 CloudFront。有付費客戶後再把資料庫搬到 AWS RDS。所有雲端變更寫在 `DHoper/protogonos-infra`，花錢的要你在 GitHub 按核准。
 - **金流：綠界 ECPay**（信用卡定期定額＋電子發票）。
 - **單一主機**：背景工作（排程、Webhook 收件匣、推播）都在同一個程式裡跑。用戶多到一台撐不住時再拆（那時收入也夠了）。
 
@@ -63,7 +63,8 @@ LINE 平台  ──Webhook─▶      │  帶只有它知道的驗證標頭
                             ▼
                   主機 EC2 t4g.small（東京）
                   ├ Caddy（自動 HTTPS 憑證）
-                  └ LineConsole 容器 ──▶ RDS PostgreSQL（私有網路，每天備份）
+                  ├ LineConsole 容器
+                  └ PostgreSQL 容器（外面連不到，每天備份到 S3）
                             │
                             ├──▶ LINE Messaging API（推播、圖文選單）
                             ├──▶ 綠界（扣款、發票）
@@ -79,14 +80,14 @@ LINE 平台  ──Webhook─▶      │  帶只有它知道的驗證標頭
 
 | 項目 | 約 US$/月 |
 |---|---|
-| 主機 t4g.small＋20 GB 硬碟＋固定 IP | 21.5 |
-| 資料庫 db.t4g.micro＋20 GB | 21 |
+| 主機 t4g.small＋20 GB 硬碟＋固定 IP（資料庫也在這台） | 21.5 |
+| 資料庫備份（S3，留 30 天） | 不到 0.1 |
 | CloudFront、S3、ECR、日誌、寄信 | 1–3 |
-| **合計** | **約 45（約 NT$1,450）** |
+| **合計** | **約 22–23（約 NT$730）** |
 
-- 大約 **4 個入門方案客戶**就打平雲端費用。
-- 想更省：資料庫改裝在主機上，每月約 US$24，但備份、更新、救援都要自己來（不建議收費後這樣做）。
-- AWS 免費方案 **2027-01-16** 到期，剩餘抵用金約 US$67，主機開了大約一個半月就用完，要先升級付費方案。
+- 大約 **2 個入門方案客戶**就打平雲端費用。
+- 有付費客戶後，資料庫搬到 AWS RDS（每月多約 US$21）：每天自動備份、可以還原到 7 天內任何一秒。
+- AWS 免費方案 **2027-01-16** 到期，剩餘抵用金約 US$67，大概夠用三個月，但免費方案到期前還是要升級付費方案。
 
 ---
 
@@ -137,7 +138,8 @@ LINE 平台  ──Webhook─▶      │  帶只有它知道的驗證標頭
 
 ### M11 上線準備
 - 官網首頁、價目表、服務條款、隱私權政策、退款政策（**綠界審核商店時會看**）。
-- 監控與警報（網站掛掉、錯誤變多、資料庫快滿寄信通知）。
+- 監控與警報（網站掛掉、錯誤變多、硬碟快滿寄信通知）。
+- 開賣前評估資料庫搬到 AWS RDS（每月多約 US$21）。
 - 安全檢查（含 CSP 標頭）、備份還原演練。
 - 找 3–5 家店免費試用一個月，收集回饋後正式開賣。
 
@@ -157,7 +159,7 @@ LINE 平台  ──Webhook─▶      │  帶只有它知道的驗證標頭
 
 ## 9. 只有你能做的事
 
-1. 核准 protogonos-infra 的 `infra/lineconsole`（約 US$45/月）。
+1. 核准 protogonos-infra 的 `infra/lineconsole`（約 US$22–23/月）。
 2. Cloudflare 加 DNS 紀錄（[DEPLOY.md](DEPLOY.md) 有完整清單）。
 3. LineConsole repo → Settings → Variables 新增 `DEPLOY_ENABLED` = `true`（開啟自動部署）。
 4. 決定預算警示要不要從 US$20 調高。

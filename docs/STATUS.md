@@ -11,7 +11,7 @@
 ## 雲端
 
 - 還沒有任何 LineConsole 的雲端資源。
-- 藍圖在 `DHoper/protogonos-infra` 分支 `infra/lineconsole`（共用主機 EC2 t4g.small＋RDS PostgreSQL＋CloudFront＋ECR＋S3＋SES），約 US$45/月。**等使用者同意後推上去、核准。**
+- 藍圖在 `DHoper/protogonos-infra` 分支 `infra/lineconsole`（共用主機 EC2 t4g.small，PostgreSQL 裝在上面、每天備份到 S3；加上 CloudFront、ECR、S3、SES），約 US$22–23/月。主機上的設定在本機用 Docker 預演過（程式連資料庫、備份還原都正常）。**等使用者同意後推上去、核准。**
 - 自動部署 `.github/workflows/deploy.yml` 已寫好，repo 變數 `DEPLOY_ENABLED` 還沒設，所以不會跑。
 
 ## 下一步
