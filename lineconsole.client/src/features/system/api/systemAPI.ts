@@ -5,6 +5,8 @@ import { axiosClient } from '@/libs/http/axiosClient';
 
 export interface SystemInfo {
     mode: 'Demo' | 'Live';
+    /** 程式版本（git commit），本機開發是 dev */
+    version: string;
     /** 展示模式才有：公開的展示帳號 */
     demoAccount: { email: string; password: string } | null;
 }

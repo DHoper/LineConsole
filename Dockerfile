@@ -26,12 +26,16 @@ COPY --from=web /src/LineConsole.Server/wwwroot LineConsole.Server/wwwroot
 RUN dotnet publish LineConsole.Server/LineConsole.Server.csproj -c Release -o /app --no-restore -p:SkipSpaBuild=true
 
 # ---- 3. 執行：只有 ASP.NET Core 執行環境，以非 root 使用者執行 ----
+# 雲端主機是 ARM（AWS Graviton t4g），在 ARM 機器上建置就會拿到 ARM 版的映像檔（基底映像檔同時有 x64 和 ARM 版）
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+# 版本（git commit）：部署流程用 /api/system/info 確認新版已經上線
+ARG APP_VERSION=dev
 WORKDIR /app
 COPY --from=build /app ./
 RUN mkdir -p /app/log && chown "$APP_UID" /app/log
 ENV ASPNETCORE_HTTP_PORTS=8080 \
-    LineConsole__Mode=Demo
+    LineConsole__Mode=Demo \
+    LineConsole__Version=$APP_VERSION
 EXPOSE 8080
 USER $APP_UID
 ENTRYPOINT ["dotnet", "LineConsole.Server.dll"]

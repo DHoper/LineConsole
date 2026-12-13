@@ -111,6 +111,27 @@ public sealed class ProductionHardeningTests
         Assert.Equal(IPAddress.Parse(expected), ip);
     }
 
+    [Fact]
+    public async Task 沒有CloudFront訪客位址時_用XForwardedFor最後一個IP_前面偽造的不算()
+    {
+        await using var app = new App(("LineConsole:Edge:OriginSecret", Secret), ("LineConsole:RateLimit:AuthPerMinute", "1"));
+        var client = app.CreateClient();
+        var body = new { email = "nobody@example.com", password = "wrong-password1" };
+
+        HttpRequestMessage Req(string xff)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login") { Content = JsonContent.Create(body) };
+            req.Headers.Add(EdgeProxyMiddleware.OriginHeader, Secret);
+            req.Headers.Add("X-Forwarded-For", xff);
+            return req;
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(Req("198.51.100.1"), Ct)).StatusCode);
+        // 同一個訪客在前面塞假的 IP，還是算同一個人
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.SendAsync(Req("1.2.3.4, 198.51.100.1"), Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(Req("198.51.100.2"), Ct)).StatusCode);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("not-an-ip:443")]

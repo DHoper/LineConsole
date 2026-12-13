@@ -1,0 +1,78 @@
+name: Deploy
+
+# main 的 CI 全部通過後，自動部署到 AWS：
+#   1. 在 ARM 機器上建映像檔（雲端主機是 ARM 的 t4g），推到 ECR（dhoper/lineconsole），標上 commit 和 main 兩個標籤
+#   2. 主機每分鐘檢查 main 標籤有沒有新版，有就換上（主機那邊的設定在 protogonos-infra）
+#   3. 這裡等到正式網址回報的版本變成這次的 commit，才算部署成功
+#
+# 雲端資源還沒建好之前不會執行：到 repo 的 Settings → Secrets and variables → Actions → Variables
+# 加 DEPLOY_ENABLED = true 才會開始部署（見 docs/DEPLOY.md）。
+# AWS 不存任何永久金鑰：用 OIDC 換 1 小時的臨時通行證（角色 github-actions-deploy 只允許 DHoper 的 main 分支）。
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # OIDC：向 AWS 換臨時通行證
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-northeast-1
+  AWS_ROLE: arn:aws:iam::305366321097:role/github-actions-deploy
+  REPOSITORY: dhoper/lineconsole
+  SITE_URL: https://lineconsole.protogonosstudio.com
+
+jobs:
+  deploy:
+    if: vars.DEPLOY_ENABLED == 'true' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: 版本
+        id: version
+        run: echo "sha=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ env.AWS_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: 建置並推送映像檔
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ env.REPOSITORY }}
+          VERSION: ${{ steps.version.outputs.sha }}
+        run: |
+          docker build --build-arg APP_VERSION="$VERSION" -t "$IMAGE:$VERSION" -t "$IMAGE:main" .
+          docker push "$IMAGE:$VERSION"
+          docker push "$IMAGE:main"
+
+      - name: 等新版上線（主機每分鐘檢查一次，最多等 10 分鐘）
+        env:
+          VERSION: ${{ steps.version.outputs.sha }}
+        run: |
+          for i in $(seq 1 60); do
+            live=$(curl -fsS "$SITE_URL/api/system/info" | jq -r '.data.version' || true)
+            if [ "$live" = "$VERSION" ]; then
+              echo "已上線：$VERSION"
+              curl -fsS "$SITE_URL/readyz" && exit 0
+            fi
+            echo "目前線上版本：${live:-（連不到）}，等待 $VERSION…"
+            sleep 10
+          done
+          echo "::error::10 分鐘內新版沒有上線。到 CloudWatch Logs（/protogonos/lineconsole）看主機日誌。"
+          exit 1
