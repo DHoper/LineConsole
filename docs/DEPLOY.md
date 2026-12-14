@@ -76,6 +76,8 @@
 |---|---|
 | Deploy 標紅色 | CloudWatch 日誌群組 `/protogonos/lineconsole`，看程式啟動錯誤 |
 | 網站 502/503 | 程式掛了或還在啟動：同上；主機上 `docker compose ps`（RUNBOOK 有登入方式） |
+| 網站 503，但 `docker ps` 顯示 lineconsole 容器「Up」 | 程式其實已經崩潰（日誌最後是 `Unhandled exception`），只是沒結束。主機的 compose 有 `init: true` 時不會這樣（2026-12-14 加的）；萬一又發生，`docker top protogonos-lineconsole-1` 看 CPU 是不是 99%，修好原因後重開容器 |
+| 日誌寫 `not authorized to perform: ssm:GetParametersByPath` | 主機權限要同時列 `parameter/protogonos/lineconsole/prod` 和 `.../prod/*`（protogonos-infra 的 `app_host_lineconsole`；2026-12-14 補過） |
 | 網站 403「請透過正式網址連線」 | CloudFront 的驗證標頭和 SSM 的 `OriginSecret` 對不上 |
 | `/readyz` 不是 Healthy | 資料庫連不上：主機上 `docker compose ps` 看 postgres 是否 healthy；CloudWatch `/protogonos/host` 的 postgres 日誌 |
 | 推播的圖片 LINE 抓不到、編輯器裡圖片破圖 | 圖片在 S3 bucket `dhoper-lineconsole-media` 的 `media/{id}`，經 CloudFront `/media/*` 給。SSM 一定要有 `LineConsole/Media/Bucket`（沒有的話程式會直接啟動失敗，日誌寫得很清楚）；再看 CloudWatch `/protogonos/lineconsole` 有沒有 S3 權限錯誤（主機的權限在 protogonos-infra 的 `app_host_lineconsole`） |

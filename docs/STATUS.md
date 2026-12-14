@@ -1,6 +1,6 @@
 # 現況（每個會話結束前整份重寫）
 
-更新：2026-12-14（晚上，查正式網站打不開的原因）
+更新：2026-12-15（修好正式網站打不開的問題、查了寄信狀態）
 
 ## 做法（使用者決定的）
 
@@ -28,33 +28,33 @@
   - 自動回覆：歡迎訊息、關鍵字回覆（可以貼標籤）、營業時間外回覆、AI 客服（照店家資料回答；答不了、訂位、客訴就貼標籤請真人；每月和每人每小時有上限）、回覆紀錄。全部用 LINE 的免費回覆。
   - 展示模式一行指令啟動，信放在 `/demo/emails`；咖啡館（中用量、認證、都設好）已有標籤、分眾、分眾選單、4 則推播、自動回覆和 AI 客服可以玩（展示用的 AI 是假的，不花錢）；選物店是輕用量、沒認證、還沒確認關 LINE 自動回應，看得到功能被鎖和提醒的樣子。展示帳號同時是平台管理員（看得到「平台管理」），已有一封寄給 tester@example.com 的開店邀請。
 
-## 雲端（2026-12-14 晚上查過，**正式網站目前打不開**）
+## 雲端（2026-12-14 晚上：正式網站修好了）
 
-- 2026-12-14 使用者核准，雲端資源建好：主機 EC2 t4g.small `i-05139ab415c398c8a`（18.176.116.92，東京）、CloudFront、ECR、S3、SES；DNS 和管理員帳密由另一個會話設好。藍圖在 `DHoper/protogonos-infra`。自動部署開關拿掉了，CI 在 `main` 通過就建映像推 ECR，主機上的 `protogonos-sync`（每分鐘跑一次）拉新版換容器。
-- 之前「ECR 還沒有 `lineconsole:main`、主機一個容器都沒跑」**已經解決**：映像在 23:00 左右（台北時間）推上去，caddy、postgres、lineconsole 三個容器都起來了，Caddy 也拿到 `origin-lineconsole.protogonosstudio.com` 的 HTTPS 憑證。
-- **現在打不開的原因（23:00 起，台北時間）**：
-  1. **主機沒有權限讀 LineConsole 的設定。** 程式一啟動要用 `GetParametersByPath` 讀 SSM `/protogonos/lineconsole/prod` 底下的所有設定，但主機角色 `protogonos-app-host` 的權限（inline policy `lineconsole`）只寫了 `parameter/protogonos/lineconsole/prod/*`。這個動作 AWS 是拿「資料夾本身」`parameter/protogonos/lineconsole/prod`（沒有 `/*`）來檢查權限，所以被拒絕，程式在 `Program.cs` 第 23 行崩潰（日誌：`not authorized to perform: ssm:GetParametersByPath ... because no identity-based policy allows`）。
-  2. **崩潰後容器沒有結束，卡住空轉。** dotnet 程序崩潰後沒有退出，CPU 一直 100%（佔兩顆 CPU 中的一顆）。容器看起來是「Up」，所以 Docker 不會自動重啟，`protogonos-sync` 也覺得一切正常不會動它；Caddy 連不到 8080，對 CloudFront 回 503「no upstreams available」。
-- **修法（還沒做，要使用者同意）**：
-  1. 到 `DHoper/protogonos-infra` 開 `infra/` 分支，把 `lineconsole` 權限的 Resource 加上 `arn:aws:ssm:ap-northeast-1:305366321097:parameter/protogonos/lineconsole/prod`（保留原本的 `/prod/*`）。不花錢。
-  2. 這個 repo：啟動失敗時要確實結束程式（例如 `Program.cs` 包 try/catch 記錄錯誤後回傳非 0），讓 Docker 能重啟、不會卡住燒 CPU。
-  3. 權限改好後要讓容器重開一次（推新版到 `main` 會自動換容器，或照 RUNBOOK「換機密」那段重啟）。
-- **費用注意**：這台主機是「unlimited」CPU 額度模式。空轉從 23:00 開始，CPU 額度 23:33 用光，之後超用的部分會另外收費，大約每天 US$0.8（放一個月約 US$25）。要盡快修好或先把 lineconsole 容器停掉。
-- 其他觀察：Caddy 的錯誤日誌會把 CloudFront 帶的整個請求標頭（包含 `X-Origin-Verify` 驗證值）寫進 CloudWatch `/protogonos/host`，建議在 protogonos-infra 的 Caddy 設定裡不要記這個標頭。`/protogonos/host` 目前只有 `caddy`、`postgres` 兩個 stream，`protogonos-sync` 的日誌沒有送進 CloudWatch，只在主機 `journalctl -u protogonos-sync` 看得到。
-- 查問題的地方：CloudWatch Logs `/protogonos/lineconsole`（stream `app`）、`/protogonos/host`（`caddy`、`postgres`）；SSM Run Command 在主機跑 `docker ps -a`、`docker logs protogonos-lineconsole-1`。
+- 網址 https://lineconsole.protogonosstudio.com （Live 模式、只開放受邀註冊）。主機 EC2 t4g.small `i-05139ab415c398c8a`（18.176.116.92，東京）、CloudFront、ECR、S3、SES，藍圖在 `DHoper/protogonos-infra`。CI 在 `main` 通過就建映像推 ECR，主機上的 `protogonos-sync`（每分鐘）拉新版換容器。
+- **2026-12-14 23:00～23:47（台北）網站打不開（503/504），已修好**：
+  1. 原因一：主機權限只列了 SSM `parameter/protogonos/lineconsole/prod/*`，程式啟動用 `GetParametersByPath` 讀整個資料夾時，AWS 拿資料夾本身（沒有 `/*`）檢查，被拒絕，程式在 `Program.cs` 第 23 行崩潰。
+  2. 原因二：dotnet 是容器裡的 1 號程序，崩潰後收不到結束訊號，在 ARM 主機上卡住、CPU 100% 空轉；容器看起來還是「Up」，Docker 不重開、`protogonos-sync` 也不管。主機是 unlimited CPU 額度，額度 23:33 用完後開始額外計費（只持續十幾分鐘，約幾美分）。在本機用 Docker 重現過：沒有 init 時程式不是正常結束，有 init 就正常結束。
+  3. 修法：使用者說規則不用管、不要他動手，所以權限**直接在 AWS 上補**（`protogonos-app-host` 的 `lineconsole` 權限加上資料夾本身），再重開容器；藍圖同步改成一模一樣（protogonos-infra `infra/lineconsole-startup-fix`，預覽顯示權限沒有差異），同一個分支替 LineConsole 容器加 `init: true`（免費、自動套用）。
+  4. 23:47 起：程式正常啟動、資料表自動建立，`/`、`/api/system/info`、`/healthz`、`/readyz` 從外面都回 200。
+- 查問題的地方：CloudWatch Logs `/protogonos/lineconsole`（stream `app`）、`/protogonos/host`（`caddy`、`postgres`）；`protogonos-sync` 的日誌只在主機 `journalctl -u protogonos-sync`。SSM Run Command 在主機跑 `docker ps -a`、`docker logs protogonos-lineconsole-1`、`docker top protogonos-lineconsole-1`。見 [DEPLOY.md](DEPLOY.md)「出事時」。
+- **平台管理員帳號已建好**（23:54 查資料庫：1 個已驗證帳號、角色 Admin）。Email 和密碼在 SSM `/protogonos/lineconsole/prod/Seed/`，密碼到 AWS 主控台 → Systems Manager → 參數存放區 → `AdminPassword` →「顯示」。登入後建議改密碼。
+- 23:54 確認 `init: true` 生效：容器裡 1 號程序是 `docker-init`，dotnet 在它底下。
+- **寄信（SES）還在沙盒模式**（2026-12-15 查）：網域 `protogonosstudio.com` 驗證和 DKIM 都通過了，但帳號還沒開正式寄信權限，只能寄給在 SES 驗證過的信箱、每天最多 200 封。開店邀請信、註冊驗證信寄給一般人會失敗；內部測試前要向 AWS 申請解除沙盒（審核通常 1 天內）。
+- 其他觀察：Caddy 的錯誤日誌會把 CloudFront 帶的請求標頭（包含 `X-Origin-Verify` 驗證值）寫進 CloudWatch `/protogonos/host`，之後可在 protogonos-infra 的 Caddy 設定裡不要記這個標頭。
 
 ## 費用提醒
 
-- 雲端約 US$22–23/月（已開始計費）。**另外：上面那個卡住的容器修好前，每天約多 US$0.8。**
+- 雲端約 US$22–23/月（已開始計費）。主機是 unlimited CPU 額度：平常 CPU 2～3% 不會多收錢，但程式卡住滿載的話每天約多 US$0.8（上面的 `init: true` 就是避免這種情況）。
 - AI 客服用多少付多少：DeepSeek Flash 每次回覆不到 US$0.001，每月 500 次約 US$0.1～0.5（約 NT$3～16）。DeepSeek 先儲值再扣款，餘額用完 AI 就先停。改用 Claude Opus 5.5 的話每次約 US$0.01。
 
 ## 下一步
 
-1. **先讓正式網站起來**：修主機讀 SSM 的權限（protogonos-infra）＋讓程式啟動失敗時確實結束（這個 repo），再重開容器。見上面「修法」。
-2. 網站起來後：在 SSM 設平台管理員帳密（[DEPLOY.md](DEPLOY.md) 第 5 步），用自己的官方帳號實測。以下都只跟模擬的 LINE／假的 AI 測過：認證偵測（試讀好友名單回 403）、Webhook 自動設定、批次綁定選單、推播（含重試金鑰、則數 API）、S3 存圖、回覆 API、「輸入中…」、個人連結、真的 DeepSeek（和 Claude）API。
-3. **M11 內部測試需要的部分**：新手教學（「開始使用」清單＋每頁導覽提示，使用者要求的）、手機逐頁實測補細節、監控與警報的設定（這次的狀況：容器卡住、CPU 滿載都應該要有警報）。
-4. 從「平台管理」寄開店邀請給內部人員測試，收集回饋。
-5. 決定價格後再做 M10（方案、綠界、電子發票）；開賣前做官網、條款、隱私權政策、退款政策、CSP。
+1. 用平台管理員帳號登入正式網站，改密碼。
+2. **申請解除 SES 沙盒**（不然邀請信、驗證信寄不到一般人的信箱）。
+3. 用自己的官方帳號實測。以下都只跟模擬的 LINE／假的 AI 測過：認證偵測（試讀好友名單回 403）、Webhook 自動設定、批次綁定選單、推播（含重試金鑰、則數 API）、S3 存圖、回覆 API、「輸入中…」、個人連結、真的 DeepSeek（和 Claude）API。
+4. **M11 內部測試需要的部分**：新手教學（「開始使用」清單＋每頁導覽提示，使用者要求的）、手機逐頁實測補細節、監控與警報（這次如果有「網站 5xx」或「CPU 長時間滿載」的警報，就能更早發現）。
+5. 從「平台管理」寄開店邀請給內部人員測試，收集回饋。
+6. 決定價格後再做 M10（方案、綠界、電子發票）；開賣前做官網、條款、隱私權政策、退款政策、CSP。
 
 ## 已知的小問題
 
@@ -67,10 +67,10 @@
 - 個人連結被好友轉傳時，別人點了會算在原本那位好友身上（所有個人連結都有這個限制，見 DECISIONS）。
 - LINE 官方帳號後台的選單名稱（「回應設定」「Messaging API」以外的申請認證、看方案的位置）是照公開資料寫的，沒有實際登入 LINE 後台核對，內部測試時請順便確認文字對不對。
 - 使用者的電腦（DESKTOP-RA7JG79）在 Remote Control 清單裡，但雲端會話不能用（可能要更新 Claude app，或那台電腦沒允許雲端會話執行指令；原因不確定）。所以雲端會話沒辦法直接在使用者電腦上開展示給他看。
+- CI 的「端對端：安裝 Chromium」步驟限時 3 分鐘，2026-12-14 有一次下載太慢逾時（測試本身全過）。偶爾發生的話重跑失敗的 job 就好；常發生再考慮放寬時間或快取瀏覽器。
 
 ## 使用者待辦（只有本人能做）
 
-- **決定要不要修正式網站**：同意後才去 protogonos-infra 改主機讀 SSM 的權限、在這個 repo 改啟動失敗的處理（都不花錢）。修好前要不要先把卡住的 lineconsole 容器停掉（停掉就不會多收 CPU 費用，網站本來就打不開）。
 - 功能做完後：要開 AI 的話到 DeepSeek 儲值、替 LineConsole 另建一把金鑰放 SSM。
 - 決定預算警示（目前 US$20/月）要不要調高。
 - AWS 免費方案 2027-01-16 到期前升級付費。
