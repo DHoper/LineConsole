@@ -30,7 +30,8 @@
 
 ## 雲端
 
-- 還沒有任何 LineConsole 的雲端資源，所以也還沒有可以從外面打開的網址。想看畫面：在自己電腦用 `docker compose up --build`（http://localhost:8080）或 `dotnet run --project LineConsole.Server`（http://localhost:5294）跑展示模式。
+- **正式網站已經上線**（2026-12-14 台北 23:47）：https://lineconsole.protogonosstudio.com 。平台管理員帳號用預算警示信箱，密碼在 SSM `/protogonos/lineconsole/prod/Seed/AdminPassword`。
+- 第一次上線卡了約 45 分鐘：主機的權限一開始讀不到 SSM 參數（`ssm:GetParameter…` 被拒），程式一啟動就停；權限補上後正常。寄信還在 SES 沙盒，只能寄給驗證過的信箱。
 - 藍圖在 `DHoper/protogonos-infra` 分支 `infra/lineconsole`：共用主機 EC2 t4g.small，PostgreSQL 裝在上面、每天備份到 S3；加上 CloudFront、ECR、S3（推播圖片，經 `/media/*`）、SES，約 US$22–23/月。
   - **這個分支只存在目前這個雲端工作環境裡，沒推上 GitHub**（推上去就會開始建、開始花錢）。工作環境過一陣子會被回收，回收後要重做一次（內容都記在 DEPLOY.md 和這裡，重做不難）。
   - M9 沒有改藍圖：AI 金鑰由使用者自己在 SSM 建 `LineConsole/Ai/DeepSeek/ApiKey`（[DEPLOY.md](DEPLOY.md) 第 7 步），主機本來就能讀 `/protogonos/lineconsole/prod/*` 底下的參數。
