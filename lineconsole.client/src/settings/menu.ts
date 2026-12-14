@@ -6,6 +6,7 @@ import {
     Layout,
     type LucideIcon,
     Send,
+    ShieldCheck,
     Tags,
     UserCog,
     Users,
@@ -40,3 +41,6 @@ export const settingsMenu: MenuItem[] = [
     { label: '操作紀錄', path: '/audit-logs', icon: History, minRole: 'Admin' },
 ];
 
+
+/** 平台管理：只有平台管理員（LineConsole 自己）看得到 */
+export const adminMenu: MenuItem[] = [{ label: '平台管理', path: '/admin', icon: ShieldCheck }];

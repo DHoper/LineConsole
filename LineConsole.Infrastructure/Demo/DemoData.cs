@@ -128,6 +128,7 @@ public static class DemoData
 
     /// <summary>展示用的待接受邀請（團隊頁面有東西看）</summary>
     public const string InvitedStaffEmail = "staff@example.com";
+    public const string InvitedTesterEmail = "tester@example.com";
 
     private const int W = 2500, H = 1686, Half = 843;
 

@@ -26,11 +26,14 @@ declare module 'axios' {
 export interface AuthHooks {
     getWorkspaceId: () => string | null;
     onUnauthorized: () => void;
+    /** 店家被暫停（WORKSPACE_DISABLED）：由外框顯示說明頁，不跳錯誤訊息 */
+    onWorkspaceDisabled: (message: string) => void;
 }
 
 let authHooks: AuthHooks = {
     getWorkspaceId: () => null,
     onUnauthorized: () => {},
+    onWorkspaceDisabled: () => {},
 };
 
 export function registerAuthHooks(hooks: AuthHooks) {
@@ -67,6 +70,8 @@ axiosClient.interceptors.response.use(
         if (!quiet) {
             if (error.response?.status === 401 && !error.config?.url?.startsWith('/auth/login')) {
                 authHooks.onUnauthorized();
+            } else if (error.response?.status === 403 && errorCodeOf(error) === 'WORKSPACE_DISABLED') {
+                authHooks.onWorkspaceDisabled(errorMessageOf(error) ?? '這個店家已經被暫停使用');
             } else {
                 handleError(error);
             }

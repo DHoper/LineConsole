@@ -37,8 +37,9 @@ New repository variable：名稱 `DEPLOY_ENABLED`，值 `true`。
 ### 5. 確認
 
 - 打開 https://lineconsole.protogonosstudio.com/readyz ，看到 `Healthy` 表示程式和資料庫都正常。
-- 打開首頁註冊第一個帳號。
-- （選用）想要有管理員帳號：AWS 主控台 → Systems Manager → 參數存放區，在 `/protogonos/lineconsole/prod/Seed/` 下建 `AdminEmail`（字串）和 `AdminPassword`（SecureString），再重啟容器（RUNBOOK「換機密」那段）。
+- **建平台管理員帳號（一定要做）**：正式環境預設「只開放受邀的人註冊」，所以第一個帳號要用設定建。AWS 主控台 → Systems Manager → 參數存放區，在 `/protogonos/lineconsole/prod/Seed/` 下建 `AdminEmail`（字串，你自己的 Email）和 `AdminPassword`（SecureString，至少 8 個字元、要有數字），再重啟容器（RUNBOOK「換機密」那段）。程式啟動時會建好這個帳號。
+- 用這個帳號登入，左邊選單最下面有「平台管理」→「開店邀請」，輸入對方的 Email 寄邀請信；對方點信裡的連結就能註冊。
+- 之後想開放任何人註冊：在同一個地方建 `/protogonos/lineconsole/prod/LineConsole/Registration/InviteOnly`，值 `false`，重啟容器。
 
 ### 6. 寄信
 

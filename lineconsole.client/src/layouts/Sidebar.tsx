@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 
 import { useAuth } from '@/features/auth/stores/useAuth';
 import { brandGreen } from '@/libs/ui/theme';
-import { mainMenu, type MenuItem, settingsMenu } from '@/settings/menu';
+import { adminMenu, mainMenu, type MenuItem, settingsMenu } from '@/settings/menu';
 
 /** 目前網址屬於哪一個選單項目（例如 /broadcasts/12 → /broadcasts） */
 function selectedKey(pathname: string, items: MenuItem[]) {
@@ -27,10 +27,11 @@ export function Logo({ collapsed }: { collapsed?: boolean }) {
  * 電腦上放在左邊；手機上放在從左邊滑出來的抽屜裡（onNavigate 用來關抽屜）。
  */
 export default function SidebarMenu({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
-    const { can } = useAuth();
+    const { can, user } = useAuth();
     const { pathname } = useLocation();
 
     const settings = settingsMenu.filter((item) => !item.minRole || can(item.minRole));
+    const admin = user?.role === 'Admin' ? adminMenu : [];
     const toItem = (item: MenuItem) => {
         const Icon = item.icon;
         // 用真的連結：可以按中鍵、右鍵「在新分頁開啟」
@@ -41,9 +42,12 @@ export default function SidebarMenu({ collapsed, onNavigate }: { collapsed?: boo
         ...mainMenu.map(toItem),
         { type: 'divider' },
         { type: 'group', key: 'settings', label: collapsed ? null : '店家設定', children: settings.map(toItem) },
+        ...(admin.length
+            ? [{ type: 'divider' as const }, { type: 'group' as const, key: 'admin', label: collapsed ? null : 'LineConsole', children: admin.map(toItem) }]
+            : []),
     ];
 
-    const current = selectedKey(pathname, [...mainMenu, ...settings]);
+    const current = selectedKey(pathname, [...mainMenu, ...settings, ...admin]);
 
     return (
         <nav aria-label="主選單">

@@ -1,6 +1,6 @@
 import { registerAuthHooks } from '@/libs/http/axiosClient';
 
-import { useWorkspaceStore } from './stores/authStore';
+import { useDisabledWorkspaceStore, useWorkspaceStore } from './stores/authStore';
 
 const PUBLIC_PREFIXES = ['/auth/', '/verify-email', '/reset-password', '/invite/', '/demo/'];
 
@@ -13,5 +13,7 @@ export function setupAuth() {
             if (PUBLIC_PREFIXES.some((p) => pathname.startsWith(p))) return;
             window.location.href = `/auth/login?next=${encodeURIComponent(pathname + search)}`;
         },
+        onWorkspaceDisabled: (message) =>
+            useDisabledWorkspaceStore.getState().setDisabled({ workspaceId: useWorkspaceStore.getState().workspaceId, message }),
     });
 }

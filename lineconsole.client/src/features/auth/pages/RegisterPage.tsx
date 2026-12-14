@@ -1,7 +1,7 @@
 import { yupResolver } from '@hookform/resolvers/yup';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Divider, Form, Input, Typography } from 'antd';
-import { MailCheck } from 'lucide-react';
+import { MailCheck, MailQuestion } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -10,6 +10,7 @@ import * as yup from 'yup';
 import { authAPI } from '@/features/auth/api/authAPI';
 import { useAuth } from '@/features/auth/stores/useAuth';
 import { roleNames } from '@/features/auth/types';
+import { useSystemInfo } from '@/features/system/api/systemAPI';
 import { workspaceAPI } from '@/features/workspace/api/workspaceAPI';
 import { toast } from '@/libs/ui/toast';
 
@@ -40,7 +41,9 @@ export default function RegisterPage() {
     const navigate = useNavigate();
     const [params] = useSearchParams();
     const invite = params.get('invite');
+    const signup = invite ? null : params.get('signup');
     const { signedIn } = useAuth();
+    const { data: system } = useSystemInfo();
     const [sentTo, setSentTo] = useState<string | null>(null);
 
     const { data: preview } = useQuery({
@@ -62,9 +65,18 @@ export default function RegisterPage() {
         defaultValues: { displayName: '', email: '', workspaceName: '', password: '', confirmPassword: '' },
     });
 
+    const { data: signupPreview, isError: signupNotFound } = useQuery({
+        queryKey: ['signup-invitation', signup],
+        queryFn: () => authAPI.previewSignup(signup!),
+        select: (r) => r.data,
+        enabled: !!signup,
+        retry: false,
+    });
+
+    const lockedEmail = preview?.email ?? signupPreview?.email;
     useEffect(() => {
-        if (preview?.email) setValue('email', preview.email);
-    }, [preview, setValue]);
+        if (lockedEmail) setValue('email', lockedEmail);
+    }, [lockedEmail, setValue]);
 
     const onSubmit = async (form: RegisterFormData) => {
         try {
@@ -74,13 +86,14 @@ export default function RegisterPage() {
                 displayName: form.displayName,
                 workspaceName: invite ? undefined : form.workspaceName?.trim() || undefined,
                 invitationToken: invite ?? undefined,
+                signupToken: signup ?? undefined,
             });
             if (!res.data) return;
             if (res.data.emailConfirmationRequired) {
                 setSentTo(form.email);
                 return;
             }
-            // 不用驗證 Email（展示模式、從邀請連結註冊）：直接登入
+            // 不用驗證 Email（展示模式、從邀請連結或開店邀請註冊）：直接登入
             const login = await authAPI.login({ email: form.email, password: form.password });
             if (login.data) {
                 signedIn(login.data.user);
@@ -119,6 +132,34 @@ export default function RegisterPage() {
         );
     }
 
+    // 內部測試期間：沒有邀請（團隊邀請或開店邀請）就不能註冊
+    if (system?.inviteOnly && !invite && !signup) {
+        return (
+            <AuthCard title="目前只開放受邀的人註冊">
+                <AuthResult icon={<MailQuestion size={56} strokeWidth={1.5} className="text-primary" />}>
+                    <p className="text-sm">LineConsole 正在內部測試，只有收到邀請信的人可以註冊。</p>
+                    <Typography.Text type="secondary" className="text-xs">
+                        收到邀請信的話，請直接點信裡的「註冊並開始使用」。想試用可以聯絡 LineConsole。
+                    </Typography.Text>
+                    <Link to="/auth/login" className="text-sm">
+                        已經有帳號？登入
+                    </Link>
+                </AuthResult>
+            </AuthCard>
+        );
+    }
+
+    const signupStatus = signupNotFound ? 'notFound' : signupPreview?.status;
+    const signupProblem =
+        signupStatus && signupStatus !== 'pending'
+            ? {
+                notFound: '找不到這個邀請，請確認連結是不是完整複製了。',
+                expired: '這個邀請連結已經過期了，請聯絡 LineConsole 重新寄一封。',
+                revoked: '這個邀請連結已經被取消了，請聯絡 LineConsole。',
+                accepted: '這個邀請連結已經用過了。已經註冊的話請直接登入。',
+            }[signupStatus]
+            : null;
+
     const field = (name: keyof RegisterFormData, label: string, type = 'text', extra?: { autoComplete?: string; placeholder?: string; readOnly?: boolean }) => (
         <Form.Item label={label} htmlFor={name} validateStatus={errors[name] ? 'error' : undefined} help={errors[name]?.message}>
             <Controller
@@ -133,7 +174,7 @@ export default function RegisterPage() {
     );
 
     return (
-        <AuthCard title={invite ? '加入團隊' : '免費註冊'} subtitle={invite ? undefined : '建立帳號後就能綁定 LINE 官方帳號'}>
+        <AuthCard title={invite ? '加入團隊' : signup ? '建立你的店家' : '免費註冊'} subtitle={invite ? undefined : '建立帳號後就能綁定 LINE 官方帳號'}>
             {invite && preview && preview.status === 'pending' && (
                 <Alert
                     type="success"
@@ -162,9 +203,14 @@ export default function RegisterPage() {
                 />
             )}
 
-            <Form layout="vertical" component="form" onFinish={() => handleSubmit(onSubmit)()} disabled={isSubmitting} requiredMark={false}>
+            {signup && signupPreview?.status === 'pending' && (
+                <Alert type="success" showIcon title="你收到了 LineConsole 的試用邀請。填好資料就能建立自己的店家，不用再驗證 Email。" />
+            )}
+            {signupProblem && <Alert type="error" showIcon title={signupProblem} />}
+
+            <Form layout="vertical" component="form" onFinish={() => handleSubmit(onSubmit)()} disabled={isSubmitting || !!signupProblem} requiredMark={false}>
                 {field('displayName', '你的名字', 'text', { autoComplete: 'name' })}
-                {field('email', 'Email', 'email', { autoComplete: 'email', readOnly: !!preview?.email })}
+                {field('email', 'Email', 'email', { autoComplete: 'email', readOnly: !!lockedEmail })}
                 {!invite && field('workspaceName', '店家名稱（選填，之後可以改）', 'text', { placeholder: '例如：小美咖啡' })}
                 {field('password', '密碼（至少 8 個字元，要有數字）', 'password', { autoComplete: 'new-password' })}
                 {field('confirmPassword', '再輸入一次密碼', 'password', { autoComplete: 'new-password' })}

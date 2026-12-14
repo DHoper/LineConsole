@@ -138,8 +138,14 @@ export default function LoginPage() {
 
             <Divider plain style={{ margin: 0 }}>
                 <Typography.Text type="secondary" className="text-sm">
-                    還沒有帳號嗎？{' '}
-                    <Link to={`/auth/register${params.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>免費註冊</Link>
+                    {system?.inviteOnly ? (
+                        '目前內部測試，只開放收到邀請的人註冊'
+                    ) : (
+                        <>
+                            還沒有帳號嗎？{' '}
+                            <Link to={`/auth/register${params.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>免費註冊</Link>
+                        </>
+                    )}
                 </Typography.Text>
             </Divider>
         </AuthCard>

@@ -15,6 +15,8 @@ public sealed record AuditLogView(Guid Id, string Action, string ActionName, str
 public static class AuditActions
 {
     public const string WorkspaceRenamed = "workspace.renamed";
+    public const string WorkspaceDisabled = "workspace.disabled";
+    public const string WorkspaceEnabled = "workspace.enabled";
     public const string MemberInvited = "member.invited";
     public const string InvitationRevoked = "member.invitation_revoked";
     public const string MemberJoined = "member.joined";
@@ -43,6 +45,8 @@ public static class AuditActions
     private static readonly Dictionary<string, string> Names = new()
     {
         [WorkspaceRenamed] = "修改店家名稱",
+        [WorkspaceDisabled] = "LineConsole 停用了這個店家",
+        [WorkspaceEnabled] = "LineConsole 恢復了這個店家",
         [MemberInvited] = "邀請成員",
         [InvitationRevoked] = "取消邀請",
         [MemberJoined] = "成員加入",

@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 
 import { authAPI, ME_KEY, useMe } from '../api/authAPI';
 import { atLeast, CurrentUser, WorkspaceRole } from '../types';
-import { useWorkspaceStore } from './authStore';
+import { useDisabledWorkspaceStore, useWorkspaceStore } from './authStore';
 
 /**
  * 登入狀態與目前工作區。
@@ -23,6 +23,7 @@ export const useAuth = () => {
     const signedIn = useCallback(
         (me: CurrentUser) => {
             qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'system-info' });
+            useDisabledWorkspaceStore.getState().setDisabled(null);
             qc.setQueryData(ME_KEY, me);
             if (!me.workspaces.some((w) => w.id === useWorkspaceStore.getState().workspaceId)) {
                 setWorkspaceId(me.workspaces[0]?.id ?? null);
@@ -44,6 +45,7 @@ export const useAuth = () => {
     const switchWorkspace = useCallback(
         (id: string) => {
             setWorkspaceId(id);
+            useDisabledWorkspaceStore.getState().setDisabled(null);
             qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'system-info' && q.queryKey[0] !== ME_KEY[0] });
         },
         [qc, setWorkspaceId],

@@ -15,6 +15,8 @@ using LineConsole.Application.Workspaces;
 using LineConsole.Infrastructure.AutoReplies;
 using LineConsole.Infrastructure.AutoReplies.Ai;
 using LineConsole.Infrastructure.Broadcasts;
+using LineConsole.Application.Admin;
+using LineConsole.Infrastructure.Admin;
 using LineConsole.Infrastructure.Data;
 using LineConsole.Infrastructure.Data.Repositories;
 using LineConsole.Infrastructure.Demo;
@@ -114,6 +116,8 @@ public static class DependencyInjection
 
         services.AddMemoryCache();
         services.AddSingleton<SecurityStampCache>();
+        // 註冊：正式環境預設只開放受邀者（內部測試期間）；展示、開發預設開放
+        services.AddSingleton(new RegistrationOptions(configuration.GetValue("LineConsole:Registration:InviteOnly", mode == AppMode.Live)));
         services.AddSingleton(new AuthOptions(configuration.GetValue("LineConsole:Auth:RequireConfirmedEmail", mode == AppMode.Live)));
 
         // 寄信：正式模式用 AWS SES；其他模式（或設定 LineConsole:Email:Provider=outbox）存在記憶體，展示模式畫面上看得到
@@ -189,6 +193,7 @@ public static class DependencyInjection
         services.AddSingleton<CredentialProtector>();
 
         services.AddScoped<IAccountManager, AccountManager>();
+        services.AddScoped<IPlatformAdminService, PlatformAdminService>();
         services.AddScoped<ITokenGenerator, JwtTokenGenerator>();
         services.AddScoped<IPasswordHasher, PasswordHasherAdapter>();
 

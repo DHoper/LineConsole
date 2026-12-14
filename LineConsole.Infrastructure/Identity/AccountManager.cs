@@ -1,6 +1,7 @@
 using LineConsole.Application.Common.Interfaces;
 using LineConsole.Application.Common.Models;
 using LineConsole.Domain.Entities;
+using LineConsole.Infrastructure.Admin;
 using LineConsole.Infrastructure.Data;
 using LineConsole.Infrastructure.Email;
 using LineConsole.Infrastructure.Workspaces;
@@ -29,12 +30,16 @@ public class AccountManager : IAccountManager
     private readonly AuthOptions _options;
     private readonly SecurityStampCache _stamps;
     private readonly RuntimeInfo _runtime;
+    private readonly RegistrationOptions _registration;
+    private readonly TimeProvider _time;
     private readonly ILogger<AccountManager> _logger;
 
     public AccountManager(ApplicationDbContext db, UserManager<ApplicationUser> users, SignInManager<ApplicationUser> signIn, ITokenGenerator tokens,
         IWorkspaceProvisioning workspaces, ICurrentUser currentUser, IEmailSender email, IPublicUrl url, AuthOptions options,
-        SecurityStampCache stamps, RuntimeInfo runtime, ILogger<AccountManager> logger)
+        SecurityStampCache stamps, RuntimeInfo runtime, RegistrationOptions registration, TimeProvider time, ILogger<AccountManager> logger)
     {
+        _registration = registration;
+        _time = time;
         _db = db;
         _users = users;
         _signIn = signIn;
@@ -51,13 +56,37 @@ public class AccountManager : IAccountManager
 
     // ---------- 註冊 ----------
 
-    public async Task<RegisterResult> RegisterAsync(RegisterInput request, CancellationToken ct = default)
+    public Task<RegisterResult> RegisterAsync(RegisterInput request, CancellationToken ct = default) =>
+        RegisterCoreAsync(request, trusted: false, ct);
+
+    /// <summary>系統自己建立帳號（展示資料）：不用開店邀請。只有程式內部能呼叫，網頁上的註冊走 <see cref="RegisterAsync"/></summary>
+    internal Task<RegisterResult> RegisterTrustedAsync(RegisterInput request, CancellationToken ct = default) =>
+        RegisterCoreAsync(request, trusted: true, ct);
+
+    private async Task<RegisterResult> RegisterCoreAsync(RegisterInput request, bool trusted, CancellationToken ct)
     {
         var email = WorkspaceService.NormalizeEmail(request.Email);
         var displayName = (request.DisplayName ?? "").Trim();
         if (displayName.Length == 0) displayName = email.Split('@')[0];
         if (displayName.Length > 50) displayName = displayName[..50];
         var invitationToken = string.IsNullOrWhiteSpace(request.InvitationToken) ? null : request.InvitationToken.Trim();
+        var signupToken = string.IsNullOrWhiteSpace(request.SignupToken) ? null : request.SignupToken.Trim();
+
+        // 自己開店：只開放受邀者註冊時要有開店邀請（被店家邀請當成員的不受影響）
+        Guid? signupId = null;
+        if (invitationToken is null && (signupToken is not null || (_registration.InviteOnly && !trusted)))
+        {
+            if (signupToken is null)
+                throw new AppException("REGISTRATION_INVITE_ONLY", "目前在內部測試，只開放收到邀請的人註冊。請用邀請信裡的連結註冊。");
+            var signup = await FindSignupAsync(signupToken, ct);
+            var status = PlatformAdminService.StatusOf(signup, _time.GetUtcNow().UtcDateTime);
+            if (status == "expired") throw new AppException("INVITATION_EXPIRED", "邀請已經過期，請聯絡 LineConsole 重新寄一封");
+            if (status == "revoked") throw new AppException("INVITATION_REVOKED", "這個邀請已經作廢，請用最新的那封邀請信");
+            if (status == "accepted") throw new AppException("INVITATION_ACCEPTED", "這個邀請已經用過了，請直接登入");
+            if (!string.Equals(signup.Email, email, StringComparison.Ordinal))
+                throw new AppException("INVITATION_EMAIL_MISMATCH", $"這個邀請是寄給 {signup.Email} 的，請用那個 Email 註冊");
+            signupId = signup.Id;
+        }
 
         ApplicationUser? user = null;
 
@@ -94,6 +123,16 @@ public class AccountManager : IAccountManager
             {
                 var name = string.IsNullOrWhiteSpace(request.WorkspaceName) ? $"{displayName} 的店" : request.WorkspaceName.Trim();
                 await _workspaces.CreateWorkspaceAsync(profile.Id, name, ct);
+                if (signupId is { } sid)
+                {
+                    // 條件更新：同一封邀請同時被用兩次時，只有一邊會成功
+                    var used = await _db.PlatformInvitations.Where(i => i.Id == sid && i.AcceptedAt == null && i.RevokedAt == null)
+                        .ExecuteUpdateAsync(s => s.SetProperty(i => i.AcceptedAt, _time.GetUtcNow().UtcDateTime), ct);
+                    if (used == 0) throw new AppException("INVITATION_ACCEPTED", "這個邀請已經用過了，請直接登入");
+                    // 邀請信寄到這個 Email，等於已經證明信箱是他的
+                    user.EmailConfirmed = true;
+                    Check(await _users.UpdateAsync(user), "REGISTER_FAILED");
+                }
             }
 
             await tx.CommitAsync(ct);
@@ -103,6 +142,20 @@ public class AccountManager : IAccountManager
             await SendConfirmationAsync(user, displayName, ct);
 
         return new RegisterResult(user.Id, _options.RequireConfirmedEmail && !user.EmailConfirmed);
+    }
+
+    /// <summary>註冊頁用：開店邀請寄給誰、還能不能用</summary>
+    public async Task<Application.Admin.PlatformInvitationPreview> PreviewSignupAsync(string token, CancellationToken ct = default)
+    {
+        var signup = await FindSignupAsync(token, ct);
+        return new Application.Admin.PlatformInvitationPreview(signup.Email, PlatformAdminService.StatusOf(signup, _time.GetUtcNow().UtcDateTime));
+    }
+
+    private async Task<Data.EfEntities.Saas.PlatformInvitationEntity> FindSignupAsync(string token, CancellationToken ct)
+    {
+        var hash = WorkspaceService.HashToken(token.Trim());
+        return await _db.PlatformInvitations.AsNoTracking().FirstOrDefaultAsync(i => i.TokenHash == hash, ct)
+               ?? throw new NotFoundException("INVITATION_NOT_FOUND", "邀請連結無效，請確認是不是整段網址都有複製到");
     }
 
     // ---------- 登入 ----------
@@ -132,7 +185,7 @@ public class AccountManager : IAccountManager
     private async Task<LoginResult> IssueAsync(ApplicationUser user, CancellationToken ct)
     {
         var roles = await _users.GetRolesAsync(user);
-        var role = roles.FirstOrDefault() ?? RoleNames.User;
+        var role = PickRole(roles);
         var (token, expiresAt) = _tokens.GenerateToken(new JwtPayload
         {
             UserId = user.Id,
@@ -147,8 +200,11 @@ public class AccountManager : IAccountManager
     {
         var user = await RequireCurrentUserAsync();
         var roles = await _users.GetRolesAsync(user);
-        return await DescribeAsync(user, roles.FirstOrDefault() ?? RoleNames.User, ct);
+        return await DescribeAsync(user, PickRole(roles), ct);
     }
+
+    /// <summary>同時有兩個角色時（例如展示帳號）以平台管理員為準</summary>
+    private static string PickRole(IList<string> roles) => roles.Contains(RoleNames.Admin) ? RoleNames.Admin : roles.FirstOrDefault() ?? RoleNames.User;
 
     private async Task<CurrentUserInfo> DescribeAsync(ApplicationUser user, string role, CancellationToken ct)
     {

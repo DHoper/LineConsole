@@ -57,6 +57,9 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IDataPro
     /// <summary>操作紀錄</summary>
     public DbSet<AuditLogEntity> AuditLogs { get; set; } = null!;
 
+    /// <summary>開店邀請（平台管理員寄的）</summary>
+    public DbSet<PlatformInvitationEntity> PlatformInvitations { get; set; } = null!;
+
     /// <summary>背景工作佇列</summary>
     public DbSet<BackgroundJobEntity> BackgroundJobs { get; set; } = null!;
 
@@ -102,6 +105,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IDataPro
         builder.Entity<WorkspaceMemberEntity>().HasIndex(x => x.UserProfileId);
         builder.Entity<WorkspaceInvitationEntity>().HasIndex(x => x.TokenHash).IsUnique();
         builder.Entity<WorkspaceInvitationEntity>().HasIndex(x => new { x.WorkspaceId, x.Email });
+        builder.Entity<PlatformInvitationEntity>().HasIndex(x => x.TokenHash).IsUnique();
+        builder.Entity<PlatformInvitationEntity>().HasIndex(x => x.Email);
         builder.Entity<AuditLogEntity>().HasIndex(x => new { x.WorkspaceId, x.CreatedAt });
         // 背景服務找「該做了」的工作
         builder.Entity<BackgroundJobEntity>().HasIndex(x => new { x.Status, x.RunAfter });

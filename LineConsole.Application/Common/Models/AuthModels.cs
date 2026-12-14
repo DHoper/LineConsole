@@ -19,6 +19,9 @@ public class RegisterInput
 
     /// <summary>從邀請連結註冊時帶的邀請碼：直接加入那個工作區，不另外開自己的工作區</summary>
     public string? InvitationToken { get; set; }
+
+    /// <summary>開店邀請碼（平台管理員寄的）：只開放受邀者註冊時，自己開店要有這個</summary>
+    public string? SignupToken { get; set; }
 }
 
 public record class LoginInput

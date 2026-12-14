@@ -11,6 +11,8 @@ export interface SystemInfo {
     demoAccount: { email: string; password: string } | null;
     /** 信不會真的寄出（展示、開發）：顯示「寄出的信」的連結 */
     emailOutbox: boolean;
+    /** 只開放收到開店邀請的人註冊（內部測試期間） */
+    inviteOnly: boolean;
 }
 
 export const systemAPI = {

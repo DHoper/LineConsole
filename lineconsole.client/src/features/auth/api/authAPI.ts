@@ -7,6 +7,10 @@ import { CurrentUser, LoginInput, LoginResult, RegisterInput, RegisterResult } f
 
 /** 帳號相關 API */
 export const authAPI = {
+    /** 開店邀請信的資訊（不用登入）：寄給誰、還能不能用 */
+    previewSignup: async (token: string): Promise<ApiResponse<{ email: string; status: 'pending' | 'accepted' | 'revoked' | 'expired' }>> =>
+        (await axiosClient.get(`/auth/signup-invitations/${encodeURIComponent(token)}`, { quiet: true })).data,
+
     register: async (request: RegisterInput): Promise<ApiResponse<RegisterResult>> =>
         (await axiosClient.post('/auth/register', request)).data,
 

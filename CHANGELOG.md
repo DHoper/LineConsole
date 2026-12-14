@@ -4,6 +4,23 @@
 
 ## [未發佈] revamp
 
+### 只讓受邀的人註冊、平台管理後台
+
+**新增**
+- **只讓受邀的人註冊**（內部測試期間）：設定 `LineConsole:Registration:InviteOnly`，正式環境預設開、展示模式預設關。沒有邀請的人打開註冊頁看到說明，後端也擋（`REGISTRATION_INVITE_ONLY`）。店家邀請店員照舊可以。
+- **開店邀請**：平台管理員輸入 Email 寄邀請信，對方點連結註冊、建立自己的店家（14 天有效、只能用一次、要用收信的 Email、不用再驗證 Email）。註冊頁顯示邀請過期、取消、用過的原因。
+- **平台管理後台**（`/admin`，只有平台管理員看得到）：總覽、開店邀請、店家列表（成員、官方帳號、好友數、本月推播／訊息／自動回覆／AI 次數、最近活動）、使用者列表。只看得到數量，看不到好友名單和訊息內容。
+- **暫停／恢復店家**：暫停後店家的人只看到「這個店家目前暫停使用」和原因；自動回覆停止、預約的推播不發（標失敗並寫原因）。都寫進那個店家的操作紀錄。
+- API：`GET/POST /api/admin/invitations`、`DELETE /api/admin/invitations/{id}`、`GET /api/admin/overview`、`GET /api/admin/workspaces`、`POST /api/admin/workspaces/{id}/disable`、`POST /api/admin/workspaces/{id}/enable`、`GET /api/admin/users`、`GET /api/auth/signup-invitations/{token}`（不用登入）；註冊多 `signupToken`；`/api/system/info` 多 `inviteOnly`；被暫停的店家回 403 `WORKSPACE_DISABLED`。
+- 展示模式：展示帳號是平台管理員，有一封寄給 tester@example.com 的開店邀請。
+
+**改變**
+- 資料庫：重新產生 Initial migration（店家多暫停時間、原因；新增開店邀請表）。
+- 部署文件：正式環境一定要在 SSM 設 `Seed/AdminEmail`、`Seed/AdminPassword` 建平台管理員，才能寄邀請。
+
+**測試**
+- 新增 5 個：沒邀請不能註冊、店員邀請照舊；開店邀請（預覽、Email 不符、只能用一次、取消、已註冊）；非管理員 403、沒登入 401；暫停店家（403、自動回覆不回、預約推播失敗、恢復）；總覽與使用者列表。共 156 個，SQLite 和 PostgreSQL 都通過；端對端測試通過；電腦和手機截圖檢查後台各分頁、註冊頁、暫停頁，沒有錯誤、沒有橫向捲動；實際走過「寄邀請 → 註冊 → 暫停 → 恢復」。
+
 ### 帳號類型、綁定步驟、功能可見度
 
 **新增**

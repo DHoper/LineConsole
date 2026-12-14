@@ -82,6 +82,14 @@ public sealed class BroadcastSendJob : IJobHandler
 
         if (!await _db.LineOfficialAccounts.AnyAsync(a => a.Id == b.AccountId, ct))
             throw new PermanentJobException("官方帳號已經解除綁定");
+        // 平台管理員停用的店家：還沒開始發的不發；發到一半的停在這裡，沒發出去的算失敗
+        if (await _db.LineOfficialAccounts.AnyAsync(a => a.Id == b.AccountId && _db.Workspaces.Any(w => w.Id == a.WorkspaceId && w.DisabledAt != null), ct))
+        {
+            await _db.BroadcastBatches.Where(x => x.BroadcastId == b.Id && x.Status == BroadcastBatchStatus.Pending)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, BroadcastBatchStatus.Failed).SetProperty(x => x.Error, "店家已被暫停使用"), ct);
+            await FinishAsync(b, "店家已被 LineConsole 暫停使用，這則推播沒有發出", ct);
+            return;
+        }
         var token = await _accounts.GetAccessTokenAsync(b.AccountId, ct);
 
         if (!await _db.BroadcastBatches.AnyAsync(x => x.BroadcastId == b.Id, ct))

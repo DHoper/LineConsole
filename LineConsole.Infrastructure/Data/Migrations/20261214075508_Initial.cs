@@ -219,6 +219,25 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "platform_invitations",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    email = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
+                    note = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                    token_hash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    invited_by_user_id = table.Column<string>(type: "character varying(450)", maxLength: 450, nullable: true),
+                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    expires_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    accepted_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    revoked_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_platform_invitations", x => x.id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "segments",
                 columns: table => new
                 {
@@ -258,7 +277,9 @@ namespace LineConsole.Infrastructure.Data.Migrations
                     id = table.Column<Guid>(type: "uuid", nullable: false),
                     name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
                     created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
-                    updated_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                    updated_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    disabled_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    disabled_reason = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true)
                 },
                 constraints: table =>
                 {
@@ -1000,6 +1021,17 @@ namespace LineConsole.Infrastructure.Data.Migrations
                 column: "account_id");
 
             migrationBuilder.CreateIndex(
+                name: "IX_platform_invitations_email",
+                table: "platform_invitations",
+                column: "email");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_platform_invitations_token_hash",
+                table: "platform_invitations",
+                column: "token_hash",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_segment_menu_rules_account_id_segment_id",
                 table: "segment_menu_rules",
                 columns: new[] { "account_id", "segment_id" },
@@ -1139,6 +1171,9 @@ namespace LineConsole.Infrastructure.Data.Migrations
 
             migrationBuilder.DropTable(
                 name: "message_images");
+
+            migrationBuilder.DropTable(
+                name: "platform_invitations");
 
             migrationBuilder.DropTable(
                 name: "segment_menu_rules");

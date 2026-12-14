@@ -21,6 +21,8 @@ export interface RegisterInput {
     workspaceName?: string;
     /** 從邀請連結註冊時帶的邀請碼：直接加入那個店家 */
     invitationToken?: string;
+    /** 從開店邀請信註冊時帶的邀請碼（內部測試期間只開放受邀的人註冊） */
+    signupToken?: string;
 }
 
 export interface RegisterResult {

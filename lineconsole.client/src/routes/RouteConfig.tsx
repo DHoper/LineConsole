@@ -23,6 +23,7 @@ const AccountSettingsPage = lazy(() => import('@/features/auth/pages/AccountSett
 const AcceptInvitePage = lazy(() => import('@/features/workspace/pages/AcceptInvitePage'));
 const TeamPage = lazy(() => import('@/features/workspace/pages/TeamPage'));
 const AuditLogPage = lazy(() => import('@/features/workspace/pages/AuditLogPage'));
+const AdminPage = lazy(() => import('@/features/admin/pages/AdminPage'));
 const DemoEmailsPage = lazy(() => import('@/features/system/pages/DemoEmailsPage'));
 
 /**
@@ -60,6 +61,7 @@ export const routes: RouteObject[] = [
                     { path: 'team', element: <TeamPage /> },
                     { path: 'audit-logs', element: <AuditLogPage /> },
                     { path: 'settings/account', element: <AccountSettingsPage /> },
+                    { path: 'admin', element: <AdminPage /> },
                     { path: '*', element: <Navigate to="/dashboard" replace /> },
                 ],
             },

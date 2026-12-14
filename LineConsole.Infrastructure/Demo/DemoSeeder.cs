@@ -18,6 +18,8 @@ using LineConsole.Application.Workspaces;
 using LineConsole.Domain.Entities;
 using LineConsole.Infrastructure.AutoReplies;
 using LineConsole.Infrastructure.Broadcasts;
+using LineConsole.Application.Admin;
+using LineConsole.Infrastructure.Admin;
 using LineConsole.Infrastructure.Data;
 using LineConsole.Infrastructure.Data.EfEntities.Broadcasts;
 using LineConsole.Infrastructure.Demo.FakeLine;
@@ -43,7 +45,7 @@ public static class DemoSeeder
     {
         await IdentityInitializer.SeedRolesAndAdminAsync(services);
 
-        var registered = await services.GetRequiredService<IAccountManager>().RegisterAsync(new RegisterInput
+        var registered = await ((AccountManager)services.GetRequiredService<IAccountManager>()).RegisterTrustedAsync(new RegisterInput
         {
             Email = DemoData.Email,
             Password = DemoData.Password,
@@ -57,6 +59,8 @@ public static class DemoSeeder
         demoUser.EmailConfirmed = true;
         demoUser.LockoutEnabled = false;
         await users.UpdateAsync(demoUser);
+        // 展示帳號同時是平台管理員，看得到「平台管理」（開店邀請、店家列表）
+        await users.AddToRoleAsync(demoUser, RoleNames.Admin);
 
         // 以展示帳號的身分操作（沒有 HTTP 請求，自己組出「目前使用者」相關的服務）
         var me = new SeedUser(registered.UserId);
@@ -169,6 +173,9 @@ public static class DemoSeeder
         await services.GetRequiredService<IAiReplyRunner>().RunPendingAsync(DemoData.LiveMessages.Length, ct);
 
         await team.InviteAsync(new InviteMemberInput { Email = DemoData.InvitedStaffEmail, Role = WorkspaceRole.Member }, ct);
+        // 平台管理：一封還沒用掉的開店邀請
+        var admin = ActivatorUtilities.CreateInstance<PlatformAdminService>(services, (ICurrentUser)me, (IAuditLog)audit);
+        await admin.InviteAsync(new CreatePlatformInvitationInput(DemoData.InvitedTesterEmail, "內部測試：網拍店"), ct);
     }
 
     private static async Task<Dictionary<string, Guid>> SeedTagsAsync(TagService tags, Guid accountId, CancellationToken ct)

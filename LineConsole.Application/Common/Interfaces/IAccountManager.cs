@@ -11,6 +11,9 @@ public interface IAccountManager
     /// </summary>
     Task<RegisterResult> RegisterAsync(RegisterInput request, CancellationToken ct = default);
 
+    /// <summary>開店邀請的內容（註冊頁用，不需要登入）</summary>
+    Task<Admin.PlatformInvitationPreview> PreviewSignupAsync(string token, CancellationToken ct = default);
+
     /// <summary>登入。密碼錯 5 次鎖 15 分鐘；需要驗證 Email 時，沒驗證的不能登入</summary>
     Task<LoginResult> LoginAsync(string email, string password, CancellationToken ct = default);
 

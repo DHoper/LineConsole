@@ -122,6 +122,10 @@ public sealed class AutoReplier : IAutoReplier
     {
         if (e.EventType == "follow" && !followChanged) return;
         if (e.EventType is not ("follow" or "message")) return;
+        // 平台管理員停用的店家：不自動回覆
+        if (await _db.LineOfficialAccounts.AnyAsync(a => a.Id == e.LineOfficialAccountId
+                && _db.Workspaces.Any(w => w.Id == a.WorkspaceId && w.DisabledAt != null), ct))
+            return;
 
         using var doc = JsonDocument.Parse(e.Payload);
         var root = doc.RootElement;

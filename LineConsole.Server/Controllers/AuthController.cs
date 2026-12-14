@@ -29,6 +29,12 @@ public class AuthController : ControllerBase
     public async Task<ApiResponse<RegisterResult>> RegisterAsync([FromBody] RegisterInput request, CancellationToken ct) =>
         ApiResponse<RegisterResult>.SuccessResponse(await _accounts.RegisterAsync(request, ct));
 
+    /// <summary>開店邀請的內容：註冊頁用來帶入 Email、顯示邀請是否還有效</summary>
+    [HttpGet("signup-invitations/{token}")]
+    [AllowAnonymous, EnableRateLimiting(RateLimiting.AuthPolicy)]
+    public async Task<ApiResponse<Application.Admin.PlatformInvitationPreview>> SignupPreviewAsync([FromRoute] string token, CancellationToken ct) =>
+        ApiResponse<Application.Admin.PlatformInvitationPreview>.SuccessResponse(await _accounts.PreviewSignupAsync(token, ct));
+
     [HttpPost("login")]
     [AllowAnonymous, EnableRateLimiting(RateLimiting.AuthPolicy)]
     public async Task<ActionResult<ApiResponse<LoginResult>>> LoginAsync([FromBody] LoginInput request, CancellationToken ct)

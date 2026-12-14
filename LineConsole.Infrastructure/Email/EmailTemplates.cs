@@ -27,6 +27,13 @@ public static class EmailTemplates
         "接受邀請", link,
         "邀請 7 天內有效。還沒有帳號的話，打開連結就能註冊。");
 
+    public static EmailMessage PlatformInvitation(string to, string link) => Build(to,
+        "邀請你試用 LineConsole",
+        "你好：",
+        "邀請你參加 LineConsole 的內部測試：用一個後台管理你的 LINE 官方帳號（圖文選單、好友標籤、推播、自動回覆和 AI 客服）。測試期間免費。按下面的按鈕註冊，就能開始綁定你的官方帳號。",
+        "註冊並開始使用", link,
+        "邀請 14 天內有效，只能用收到這封信的 Email 註冊。如果你不認識我們，忽略這封信就好。");
+
     private static EmailMessage Build(string to, string subject, string greeting, string body, string button, string link, string footer)
     {
         string E(string s) => WebUtility.HtmlEncode(s);

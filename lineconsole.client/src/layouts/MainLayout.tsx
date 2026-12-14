@@ -1,12 +1,16 @@
-import { Button, Drawer, Grid, Layout } from 'antd';
-import { Menu as MenuIcon, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Button, Drawer, Grid, Layout, Result, Typography } from 'antd';
+import { Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, PauseCircle } from 'lucide-react';
 import { useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 
 import AccountIssuesBanner from '@/features/accounts/components/AccountIssuesBanner';
+import { useDisabledWorkspaceStore } from '@/features/auth/stores/authStore';
 import DemoBanner from '@/features/system/components/DemoBanner';
 import SidebarMenu, { Logo } from '@/layouts/Sidebar';
 import TheHeader from '@/layouts/TheHeader';
+
+/** 店家被暫停時還能用的頁面：自己的帳號設定、平台管理 */
+const ALLOWED_WHEN_DISABLED = ['/settings/account', '/admin'];
 
 const COLLAPSED_KEY = 'lineconsole-sider-collapsed';
 
@@ -28,6 +32,9 @@ export default function MainLayout() {
     const isDesktop = screens.lg !== false;
     const [collapsed, setCollapsed] = useState(readCollapsed);
     const [drawerOpen, setDrawerOpen] = useState(false);
+    const disabled = useDisabledWorkspaceStore((s) => s.disabled);
+    const { pathname } = useLocation();
+    const showDisabled = !!disabled && !ALLOWED_WHEN_DISABLED.some((p) => pathname.startsWith(p));
 
     const toggleCollapsed = () => {
         setCollapsed((c) => {
@@ -88,8 +95,18 @@ export default function MainLayout() {
                     <TheHeader compact={!screens.md} />
                 </Layout.Header>
                 <Layout.Content className="p-3 sm:p-4 md:p-6">
-                    <AccountIssuesBanner />
-                    <Outlet />
+                    {showDisabled ? (
+                        <Result
+                            icon={<PauseCircle size={64} strokeWidth={1.5} className="mx-auto text-amber-500" />}
+                            title="這個店家目前暫停使用"
+                            subTitle={<Typography.Paragraph type="secondary">{disabled.message}</Typography.Paragraph>}
+                        />
+                    ) : (
+                        <>
+                            <AccountIssuesBanner />
+                            <Outlet />
+                        </>
+                    )}
                 </Layout.Content>
             </Layout>
         </Layout>
