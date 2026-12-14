@@ -1,10 +1,10 @@
 # 現況（每個會話結束前整份重寫）
 
-更新：2026-12-14
+更新：2026-12-14（晚上，查正式網站打不開的原因）
 
 ## 做法（使用者決定的）
 
-- **先在本機把功能全部做完，再上 AWS。** 每個里程碑在本機寫好、測好，推到 GitHub 開發分支保存；不部署、不建雲端資源、不花錢。功能都做完、使用者同意後，才做 M5（建主機、第一次部署）。
+- **先在本機把功能全部做完，再上 AWS。** 每個里程碑在本機寫好、測好，推到 GitHub 開發分支保存；不部署、不建雲端資源、不花錢。功能都做完、使用者同意後，才做 M5（建主機、第一次部署）。2026-12-14 使用者同意，M5 的雲端資源已經建好（見「雲端」）。
 - **先全部免費，內部人員先測試；收費（M10）延後，價格之後再決定**（2026-12-14 使用者決定）。之前的方向（最多兩個方案、一定有免費方案）和草案數字留在 [PLAN.md](PLAN.md) 第 3 節。
 - **AI 客服預設用 DeepSeek Flash，Claude 留著當選項**（改一個設定就換）。一開始我沒先問就選了 Claude，使用者改成 DeepSeek；以後選外部服務一律先問。
 - **畫面用 Ant Design。** 使用者覺得原本的畫面太陽春、太擠、手機不好用，選了 Ant Design；換完後使用者說「好很多」。已經全部換完，手機版大致可用（選單抽屜、表格變卡片），M11 再用手機逐頁走一遍。
@@ -14,7 +14,7 @@
 
 ## 程式
 
-- 分支 `claude/clever-hopper-23di4o`：`revamp`（M0–M3）＋ M4 正式環境地基 ＋ M6 店家帳號與團隊 ＋ M7 標籤與分眾 ＋ M8 推播 ＋ **M9 自動回覆（AI 預設 DeepSeek）** ＋ 選單拿掉「規劃中」 ＋ 畫面改用 Ant Design ＋ 帳號類型與功能可見度 ＋ **受邀註冊與平台管理後台**。還沒合併進 `main`。
+- `main`（和分支 `claude/clever-hopper-23di4o` 同一版）：`revamp`（M0–M3）＋ M4 正式環境地基 ＋ M6 店家帳號與團隊 ＋ M7 標籤與分眾 ＋ M8 推播 ＋ **M9 自動回覆（AI 預設 DeepSeek）** ＋ 選單拿掉「規劃中」 ＋ 畫面改用 Ant Design ＋ 帳號類型與功能可見度 ＋ **受邀註冊與平台管理後台**。已經在 `main`，CI 通過就自動部署。
 - 測試：156 個，SQLite 和 PostgreSQL 都全部通過；前端型別檢查、lint、建置、端對端測試都過。DeepSeek 只跟假的 DeepSeek 伺服器測過（這個工作環境連不到 DeepSeek，也沒有金鑰）。
 - M9 用無頭瀏覽器實際走過：自動回覆五個分頁、試問 AI、營業時間跨夜、「試試看」送出後回覆紀錄；推播的「12 位點過」「點了就貼」、新草稿選標籤。截圖給使用者看過；另外做了一份只能看、不能存的展示畫面副本放在 claude.ai（私人頁面，不在 repo 裡，資料是展示資料）。
 - 功能：
@@ -28,25 +28,33 @@
   - 自動回覆：歡迎訊息、關鍵字回覆（可以貼標籤）、營業時間外回覆、AI 客服（照店家資料回答；答不了、訂位、客訴就貼標籤請真人；每月和每人每小時有上限）、回覆紀錄。全部用 LINE 的免費回覆。
   - 展示模式一行指令啟動，信放在 `/demo/emails`；咖啡館（中用量、認證、都設好）已有標籤、分眾、分眾選單、4 則推播、自動回覆和 AI 客服可以玩（展示用的 AI 是假的，不花錢）；選物店是輕用量、沒認證、還沒確認關 LINE 自動回應，看得到功能被鎖和提醒的樣子。展示帳號同時是平台管理員（看得到「平台管理」），已有一封寄給 tester@example.com 的開店邀請。
 
-## 雲端
+## 雲端（2026-12-14 晚上查過，**正式網站目前打不開**）
 
-- 還沒有任何 LineConsole 的雲端資源，所以也還沒有可以從外面打開的網址。想看畫面：在自己電腦用 `docker compose up --build`（http://localhost:8080）或 `dotnet run --project LineConsole.Server`（http://localhost:5294）跑展示模式。
-- 藍圖在 `DHoper/protogonos-infra` 分支 `infra/lineconsole`：共用主機 EC2 t4g.small，PostgreSQL 裝在上面、每天備份到 S3；加上 CloudFront、ECR、S3（推播圖片，經 `/media/*`）、SES，約 US$22–23/月。
-  - **這個分支只存在目前這個雲端工作環境裡，沒推上 GitHub**（推上去就會開始建、開始花錢）。工作環境過一陣子會被回收，回收後要重做一次（內容都記在 DEPLOY.md 和這裡，重做不難）。
-  - M9 沒有改藍圖：AI 金鑰由使用者自己在 SSM 建 `LineConsole/Ai/DeepSeek/ApiKey`（[DEPLOY.md](DEPLOY.md) 第 7 步），主機本來就能讀 `/protogonos/lineconsole/prod/*` 底下的參數。
-- 2026-12-14：使用者核准，雲端資源建好（主機 18.176.116.92、CloudFront、SES），DNS 和管理員帳密由另一個會話設好。自動部署開關拿掉了，CI 在 `main` 通過就部署。
+- 2026-12-14 使用者核准，雲端資源建好：主機 EC2 t4g.small `i-05139ab415c398c8a`（18.176.116.92，東京）、CloudFront、ECR、S3、SES；DNS 和管理員帳密由另一個會話設好。藍圖在 `DHoper/protogonos-infra`。自動部署開關拿掉了，CI 在 `main` 通過就建映像推 ECR，主機上的 `protogonos-sync`（每分鐘跑一次）拉新版換容器。
+- 之前「ECR 還沒有 `lineconsole:main`、主機一個容器都沒跑」**已經解決**：映像在 23:00 左右（台北時間）推上去，caddy、postgres、lineconsole 三個容器都起來了，Caddy 也拿到 `origin-lineconsole.protogonosstudio.com` 的 HTTPS 憑證。
+- **現在打不開的原因（23:00 起，台北時間）**：
+  1. **主機沒有權限讀 LineConsole 的設定。** 程式一啟動要用 `GetParametersByPath` 讀 SSM `/protogonos/lineconsole/prod` 底下的所有設定，但主機角色 `protogonos-app-host` 的權限（inline policy `lineconsole`）只寫了 `parameter/protogonos/lineconsole/prod/*`。這個動作 AWS 是拿「資料夾本身」`parameter/protogonos/lineconsole/prod`（沒有 `/*`）來檢查權限，所以被拒絕，程式在 `Program.cs` 第 23 行崩潰（日誌：`not authorized to perform: ssm:GetParametersByPath ... because no identity-based policy allows`）。
+  2. **崩潰後容器沒有結束，卡住空轉。** dotnet 程序崩潰後沒有退出，CPU 一直 100%（佔兩顆 CPU 中的一顆）。容器看起來是「Up」，所以 Docker 不會自動重啟，`protogonos-sync` 也覺得一切正常不會動它；Caddy 連不到 8080，對 CloudFront 回 503「no upstreams available」。
+- **修法（還沒做，要使用者同意）**：
+  1. 到 `DHoper/protogonos-infra` 開 `infra/` 分支，把 `lineconsole` 權限的 Resource 加上 `arn:aws:ssm:ap-northeast-1:305366321097:parameter/protogonos/lineconsole/prod`（保留原本的 `/prod/*`）。不花錢。
+  2. 這個 repo：啟動失敗時要確實結束程式（例如 `Program.cs` 包 try/catch 記錄錯誤後回傳非 0），讓 Docker 能重啟、不會卡住燒 CPU。
+  3. 權限改好後要讓容器重開一次（推新版到 `main` 會自動換容器，或照 RUNBOOK「換機密」那段重啟）。
+- **費用注意**：這台主機是「unlimited」CPU 額度模式。空轉從 23:00 開始，CPU 額度 23:33 用光，之後超用的部分會另外收費，大約每天 US$0.8（放一個月約 US$25）。要盡快修好或先把 lineconsole 容器停掉。
+- 其他觀察：Caddy 的錯誤日誌會把 CloudFront 帶的整個請求標頭（包含 `X-Origin-Verify` 驗證值）寫進 CloudWatch `/protogonos/host`，建議在 protogonos-infra 的 Caddy 設定裡不要記這個標頭。`/protogonos/host` 目前只有 `caddy`、`postgres` 兩個 stream，`protogonos-sync` 的日誌沒有送進 CloudWatch，只在主機 `journalctl -u protogonos-sync` 看得到。
+- 查問題的地方：CloudWatch Logs `/protogonos/lineconsole`（stream `app`）、`/protogonos/host`（`caddy`、`postgres`）；SSM Run Command 在主機跑 `docker ps -a`、`docker logs protogonos-lineconsole-1`。
 
 ## 費用提醒
 
-- 雲端約 US$22–23/月（上線後才開始）。
+- 雲端約 US$22–23/月（已開始計費）。**另外：上面那個卡住的容器修好前，每天約多 US$0.8。**
 - AI 客服用多少付多少：DeepSeek Flash 每次回覆不到 US$0.001，每月 500 次約 US$0.1～0.5（約 NT$3～16）。DeepSeek 先儲值再扣款，餘額用完 AI 就先停。改用 Claude Opus 5.5 的話每次約 US$0.01。
 
 ## 下一步
 
-1. **M11 內部測試需要的部分（在本機做，不花錢）**：新手教學（「開始使用」清單＋每頁導覽提示，使用者要求的）、手機逐頁實測補細節、監控與警報的設定。
-2. **M5 上 AWS（要使用者同意，約 US$22–23/月）**：核准 `infra/lineconsole`、Cloudflare 加 DNS、開自動部署；在 SSM 設平台管理員帳密（[DEPLOY.md](DEPLOY.md) 第 5 步）；用自己的官方帳號實測。以下都只跟模擬的 LINE／假的 AI 測過：認證偵測（試讀好友名單回 403）、Webhook 自動設定、批次綁定選單、推播（含重試金鑰、則數 API）、S3 存圖、回覆 API、「輸入中…」、個人連結、真的 DeepSeek（和 Claude）API。
-3. 從「平台管理」寄開店邀請給內部人員測試，收集回饋。
-4. 決定價格後再做 M10（方案、綠界、電子發票）；開賣前做官網、條款、隱私權政策、退款政策、CSP。
+1. **先讓正式網站起來**：修主機讀 SSM 的權限（protogonos-infra）＋讓程式啟動失敗時確實結束（這個 repo），再重開容器。見上面「修法」。
+2. 網站起來後：在 SSM 設平台管理員帳密（[DEPLOY.md](DEPLOY.md) 第 5 步），用自己的官方帳號實測。以下都只跟模擬的 LINE／假的 AI 測過：認證偵測（試讀好友名單回 403）、Webhook 自動設定、批次綁定選單、推播（含重試金鑰、則數 API）、S3 存圖、回覆 API、「輸入中…」、個人連結、真的 DeepSeek（和 Claude）API。
+3. **M11 內部測試需要的部分**：新手教學（「開始使用」清單＋每頁導覽提示，使用者要求的）、手機逐頁實測補細節、監控與警報的設定（這次的狀況：容器卡住、CPU 滿載都應該要有警報）。
+4. 從「平台管理」寄開店邀請給內部人員測試，收集回饋。
+5. 決定價格後再做 M10（方案、綠界、電子發票）；開賣前做官網、條款、隱私權政策、退款政策、CSP。
 
 ## 已知的小問題
 
@@ -62,6 +70,7 @@
 
 ## 使用者待辦（只有本人能做）
 
+- **決定要不要修正式網站**：同意後才去 protogonos-infra 改主機讀 SSM 的權限、在這個 repo 改啟動失敗的處理（都不花錢）。修好前要不要先把卡住的 lineconsole 容器停掉（停掉就不會多收 CPU 費用，網站本來就打不開）。
 - 功能做完後：要開 AI 的話到 DeepSeek 儲值、替 LineConsole 另建一把金鑰放 SSM。
 - 決定預算警示（目前 US$20/月）要不要調高。
 - AWS 免費方案 2027-01-16 到期前升級付費。
