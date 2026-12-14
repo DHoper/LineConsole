@@ -27,12 +27,10 @@
 
 這個分支（含 `revamp` 的 M0–M4）合併進 `main`。AWS 只接受 `main` 分支部署。
 
-### 4. 開啟自動部署
+### 4. 自動部署
 
-GitHub → LineConsole repo → Settings → Secrets and variables → Actions → **Variables** →
-New repository variable：名稱 `DEPLOY_ENABLED`，值 `true`。
-
-再到 Actions → Deploy → Run workflow（選 `main`）跑第一次。之後每次 CI 在 `main` 通過就自動部署。
+已經打開（2026-12-14 拿掉了 `DEPLOY_ENABLED` 開關）：CI 在 `main` 通過就自動建映像、推到 ECR，主機一分鐘內換上。
+要手動重跑：Actions → Deploy → Run workflow（選 `main`）。
 
 ### 5. 確認
 

@@ -34,7 +34,7 @@
 - 藍圖在 `DHoper/protogonos-infra` 分支 `infra/lineconsole`：共用主機 EC2 t4g.small，PostgreSQL 裝在上面、每天備份到 S3；加上 CloudFront、ECR、S3（推播圖片，經 `/media/*`）、SES，約 US$22–23/月。
   - **這個分支只存在目前這個雲端工作環境裡，沒推上 GitHub**（推上去就會開始建、開始花錢）。工作環境過一陣子會被回收，回收後要重做一次（內容都記在 DEPLOY.md 和這裡，重做不難）。
   - M9 沒有改藍圖：AI 金鑰由使用者自己在 SSM 建 `LineConsole/Ai/DeepSeek/ApiKey`（[DEPLOY.md](DEPLOY.md) 第 7 步），主機本來就能讀 `/protogonos/lineconsole/prod/*` 底下的參數。
-- 自動部署 `.github/workflows/deploy.yml` 已寫好，repo 變數 `DEPLOY_ENABLED` 還沒設，所以不會跑。
+- 2026-12-14：使用者核准，雲端資源建好（主機 18.176.116.92、CloudFront、SES），DNS 和管理員帳密由另一個會話設好。自動部署開關拿掉了，CI 在 `main` 通過就部署。
 
 ## 費用提醒
 
@@ -62,7 +62,7 @@
 
 ## 使用者待辦（只有本人能做）
 
-- 功能做完後：同意並核准 `infra/lineconsole`；Cloudflare 加 DNS；設 `DEPLOY_ENABLED`；在 SSM 建平台管理員的 Email 和密碼（`Seed/AdminEmail`、`Seed/AdminPassword`，沒建的話正式環境沒人能註冊）；要開 AI 的話到 DeepSeek 儲值、替 LineConsole 另建一把金鑰放 SSM。
+- 功能做完後：要開 AI 的話到 DeepSeek 儲值、替 LineConsole 另建一把金鑰放 SSM。
 - 決定預算警示（目前 US$20/月）要不要調高。
 - AWS 免費方案 2027-01-16 到期前升級付費。
 - 綠界特約商店申請（延後，要收費時再辦，要公司或行號）。

@@ -5,8 +5,7 @@ name: Deploy
 #   2. 主機每分鐘檢查 main 標籤有沒有新版，有就換上（主機那邊的設定在 protogonos-infra）
 #   3. 這裡等到正式網址回報的版本變成這次的 commit，才算部署成功
 #
-# 雲端資源還沒建好之前不會執行：到 repo 的 Settings → Secrets and variables → Actions → Variables
-# 加 DEPLOY_ENABLED = true 才會開始部署（見 docs/DEPLOY.md）。
+# 雲端資源已經建好（2026-12-14），所以不再需要 DEPLOY_ENABLED 開關：CI 在 main 通過就部署。
 # AWS 不存任何永久金鑰：用 OIDC 換 1 小時的臨時通行證（角色 github-actions-deploy 只允許 DHoper 的 main 分支）。
 
 on:
@@ -32,7 +31,7 @@ env:
 
 jobs:
   deploy:
-    if: vars.DEPLOY_ENABLED == 'true' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     steps:
