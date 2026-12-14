@@ -77,13 +77,18 @@ public sealed class SesEmailSender : IEmailSender
     }
 }
 
-/// <summary>對外網址：設定 LineConsole:PublicUrl；沒設就用本機網址（這時 LINE 連不到，不自動設定 Webhook）</summary>
+/// <summary>
+/// 對外網址：設定 LineConsole:PublicUrl；沒設就用本機網址（這時 LINE 連不到，不自動設定 Webhook）。
+/// 展示模式的 LINE 是模擬的，不會真的連過來，所以當成連得到，畫面才看得到 Webhook 設定成功的樣子。
+/// </summary>
 public sealed class PublicUrl : IPublicUrl
 {
-    public PublicUrl(IConfiguration configuration)
+    public PublicUrl(IConfiguration configuration) : this(configuration, simulatedLine: false) { }
+
+    public PublicUrl(IConfiguration configuration, bool simulatedLine)
     {
         BaseUrl = (configuration["LineConsole:PublicUrl"] ?? "http://localhost:5294").TrimEnd('/');
-        IsReachableFromInternet = Uri.TryCreate(BaseUrl, UriKind.Absolute, out var uri)
+        IsReachableFromInternet = simulatedLine || Uri.TryCreate(BaseUrl, UriKind.Absolute, out var uri)
                                   && uri.Scheme == Uri.UriSchemeHttps
                                   && !uri.IsLoopback
                                   && !uri.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase);

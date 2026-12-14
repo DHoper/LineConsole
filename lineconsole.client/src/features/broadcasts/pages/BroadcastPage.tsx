@@ -5,6 +5,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import Page from '@/components/Page';
 import ResponsiveTable from '@/components/ResponsiveTable';
+import { FeatureNotice, LineCostTag } from '@/features/accounts/components/LineFeature';
+import { useFeatureStatus } from '@/features/accounts/lib/useLineFeatures';
 import { useCurrentAccount } from '@/features/accounts/stores/currentAccount';
 import { formatDateTime, formatNumber } from '@/features/friends/utils/format';
 import { useSegments, useTags } from '@/features/tags/api/tagsAPI';
@@ -130,6 +132,8 @@ function BroadcastEditor({ accountId, accountName, broadcast }: { accountId: str
     const { data: quota } = useMessageQuota(accountId);
     const actions = useBroadcastActions(accountId);
     const dirty = JSON.stringify(form) !== saved;
+    const sendStatus = useFeatureStatus('broadcast');
+    const quotaLocked = sendStatus?.state === 'locked';
 
     // 有沒存的修改時，關分頁或重新整理先問一下
     useEffect(() => {
@@ -189,15 +193,17 @@ function BroadcastEditor({ accountId, accountName, broadcast }: { accountId: str
                     >
                         儲存草稿
                     </Button>
-                    <Button icon={<FlaskConical size={16} />} disabled={form.messages.length === 0} onClick={() => setDialog('test')}>
+                    <LineCostTag cost="line" />
+                    <Button icon={<FlaskConical size={16} />} disabled={form.messages.length === 0 || quotaLocked} onClick={() => setDialog('test')}>
                         測試發送
                     </Button>
-                    <Button type="primary" icon={<Send size={16} />} disabled={!canSend} onClick={() => setDialog('send')}>
+                    <Button type="primary" icon={<Send size={16} />} disabled={!canSend || quotaLocked} onClick={() => setDialog('send')}>
                         發送…
                     </Button>
                 </>
             }
         >
+            <FeatureNotice status={sendStatus} />
             <TwoColumns
                 main={
                     <>

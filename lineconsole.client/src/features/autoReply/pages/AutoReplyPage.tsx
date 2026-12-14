@@ -1,10 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Card, Flex, Input, Spin, Tabs } from 'antd';
+import { Button, Card, Flex, Input, Spin, Tabs } from 'antd';
 import { FlaskConical, Send } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import Page from '@/components/Page';
+import { FeatureNotice, LineCostTag } from '@/features/accounts/components/LineFeature';
+import { useFeatureStatus } from '@/features/accounts/lib/useLineFeatures';
 import { useCurrentAccount } from '@/features/accounts/stores/currentAccount';
 import { useSimulateWebhook } from '@/features/friends/api/friendsAPI';
 import { useSystemInfo } from '@/features/system/api/systemAPI';
@@ -38,6 +40,7 @@ export default function AutoReplyPage() {
     const { data: system } = useSystemInfo();
     const [params, setParams] = useSearchParams();
     const tab: TabKey = TABS.some((t) => t.key === params.get('tab')) ? (params.get('tab') as TabKey) : 'welcome';
+    const status = useFeatureStatus(tab === 'ai' ? 'ai' : tab === 'welcome' ? 'welcome' : 'autoReply');
 
     if (!account) return <NoAccount title="自動回覆" />;
     const accountName = account.channelName;
@@ -70,12 +73,11 @@ export default function AutoReplyPage() {
             width="wide"
             description="客人加好友或傳訊息時自動回覆，不算 LINE 的訊息則數。先看關鍵字，對不到再交給 AI 客服，都沒有的話休息時間回一句「我們休息中」。每則訊息只會回一次。"
         >
-            <Alert
-                type="warning"
-                showIcon
-                title="請關掉 LINE 官方帳號後台自己的自動回應"
-                description="如果在 LINE 官方帳號後台（LINE Official Account Manager）也開了「自動回應訊息」或「加入好友的歡迎訊息」，請把那邊關掉，不然客人會收到兩次。"
-            />
+            <Flex wrap gap={8} align="center">
+                <LineCostTag cost="free" />
+                {tab === 'ai' && <LineCostTag cost="ai" />}
+            </Flex>
+            <FeatureNotice status={status} />
 
             {system?.mode === 'Demo' && <DemoTryBox accountId={accountId} onSent={() => setParams({ tab: 'logs' })} />}
 

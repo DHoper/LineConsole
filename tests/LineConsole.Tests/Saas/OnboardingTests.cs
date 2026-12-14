@@ -98,6 +98,53 @@ public sealed class OnboardingTests(OnboardingTests.App app) : IClassFixture<Onb
     }
 
     [Fact]
+    public async Task 綁定時偵測認證帳號_店家開通後按重新檢查會更新()
+    {
+        var owner = await _anon.SignUpAsync(Api.NewEmail("caps"));
+        var token = "token-" + Guid.NewGuid().ToString("N");
+        Line[token].IsVerified = false;
+        var account = await owner.AddAccountAsync(token: token);
+        var id = account.GetProperty("id").GetString();
+
+        // 一般帳號：LINE 不開放好友名單 → 畫面要說明「舊好友要互動後才會出現」
+        Assert.False(account.GetProperty("followersApiAvailable").GetBoolean());
+        Assert.Equal("Unknown", account.GetProperty("plan").GetString());
+        Assert.False(account.GetProperty("lineAutoReplyOffConfirmed").GetBoolean());
+
+        // 店家去 LINE 申請認證通過了，回來按「重新檢查」
+        Line[token].IsVerified = true;
+        var rechecked = await owner.OkAsync(owner.PostAsync($"/api/accounts/{id}/check"));
+        Assert.True(rechecked.GetProperty("followersApiAvailable").GetBoolean());
+        Assert.True(rechecked.TryGetProperty("capabilitiesCheckedAt", out var at) && at.ValueKind == System.Text.Json.JsonValueKind.String);
+    }
+
+    [Fact]
+    public async Task 店家設定LINE方案與確認關掉LINE自動回應_存起來_成員只能看()
+    {
+        var owner = await _anon.SignUpAsync(Api.NewEmail("plan"));
+        var id = (await owner.AddAccountAsync()).GetProperty("id").GetString();
+
+        var updated = await owner.OkAsync(owner.PutAsync($"/api/accounts/{id}/setup", new { plan = "Light", lineAutoReplyOffConfirmed = true }));
+        Assert.Equal("Light", updated.GetProperty("plan").GetString());
+        Assert.True(updated.GetProperty("lineAutoReplyOffConfirmed").GetBoolean());
+
+        // 只改一項，另一項不變
+        updated = await owner.OkAsync(owner.PutAsync($"/api/accounts/{id}/setup", new { plan = "Standard" }));
+        Assert.Equal("Standard", updated.GetProperty("plan").GetString());
+        Assert.True(updated.GetProperty("lineAutoReplyOffConfirmed").GetBoolean());
+
+        var listed = (await owner.OkAsync(owner.GetAsync("/api/accounts"))).EnumerateArray().Single();
+        Assert.Equal("Standard", listed.GetProperty("plan").GetString());
+
+        // 一般成員：可以重新檢查、不能改設定
+        var staffEmail = Api.NewEmail("s");
+        await owner.OkAsync(owner.PostAsync("/api/workspace/invitations", new { email = staffEmail, role = "Member" }));
+        var staff = await _anon.SignUpAsync(staffEmail, invitationToken: app.LatestLink(staffEmail, "invite/").Split('/').Last());
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.PutAsync($"/api/accounts/{id}/setup", new { plan = "Light" })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await staff.PostAsync($"/api/accounts/{id}/check")).Status);
+    }
+
+    [Fact]
     public async Task 一般成員不能開始匯入()
     {
         var owner = await _anon.SignUpAsync(Api.NewEmail("o"));

@@ -86,6 +86,8 @@ public static class DemoSeeder
         foreach (var demo in DemoData.Accounts)
         {
             store[demo.AccessToken].IsVerified = demo.Verified;
+            store[demo.AccessToken].QuotaLimit = demo.Plan == LinePlan.Light ? 200 : 3000;
+            store[demo.AccessToken].QuotaUsed = demo.QuotaUsed;
             var account = await accounts.CreateAsync(new CreateOfficialAccountInput
             {
                 ChannelName = demo.ChannelName,
@@ -94,6 +96,7 @@ public static class DemoSeeder
                 ChannelAccessToken = demo.AccessToken
             }, ct);
             created.Add((account.Id, demo));
+            await accounts.UpdateSetupAsync(account.Id, new UpdateAccountSetupInput { Plan = demo.Plan, LineAutoReplyOffConfirmed = demo.LineAutoReplyOff }, ct);
 
             foreach (var menu in demo.Menus)
             {

@@ -71,6 +71,18 @@ public sealed class DemoModeTests : IClassFixture<DemoModeTests.DemoApp>
         var accounts = await AccountsAsync(token);
         Assert.Equal(2, accounts.Count);
 
+        // 兩種店家：咖啡館（中用量、認證、設定都好了）、選物店（輕用量、一般帳號、還沒確認關掉 LINE 自動回應）
+        var cafeAccount = accounts.Single(a => a.GetProperty("channelName").GetString() == "LineConsole 咖啡館");
+        Assert.Equal("Standard", cafeAccount.GetProperty("plan").GetString());
+        Assert.True(cafeAccount.GetProperty("followersApiAvailable").GetBoolean());
+        Assert.True(cafeAccount.GetProperty("lineAutoReplyOffConfirmed").GetBoolean());
+        // 展示模式的 LINE 是模擬的，Webhook 會設定成功，自動回覆的功能才不會顯示被鎖
+        Assert.Equal("Configured", cafeAccount.GetProperty("webhookStatus").GetString());
+        var shopAccount = accounts.Single(a => a.GetProperty("channelName").GetString() == "LineConsole 選物店");
+        Assert.Equal("Light", shopAccount.GetProperty("plan").GetString());
+        Assert.False(shopAccount.GetProperty("followersApiAvailable").GetBoolean());
+        Assert.False(shopAccount.GetProperty("lineAutoReplyOffConfirmed").GetBoolean());
+
         var cafe = accounts.Single(a => a.GetProperty("channelName").GetString() == "LineConsole 咖啡館").GetProperty("id").GetString();
         var res = await _client.SendAsync(Get($"/api/accounts/{cafe}/richmenu/list-with-preview", token), Ct);
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);

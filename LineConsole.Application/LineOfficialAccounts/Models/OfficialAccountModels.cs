@@ -17,6 +17,24 @@ public sealed record OfficialAccountSummary(Guid Id, string ChannelName, string 
 
     /// <summary>這個帳號的 Webhook 網址（自動設定失敗時，店家可以複製到 LINE Developers 手動貼上）</summary>
     public string WebhookUrl { get; init; } = string.Empty;
+
+    /// <summary>店家選的 LINE 訊息方案</summary>
+    public LinePlan Plan { get; init; }
+
+    /// <summary>LINE 有沒有開放好友名單（認證帳號才有）；null＝還沒檢查</summary>
+    public bool? FollowersApiAvailable { get; init; }
+
+    /// <summary>店家確認已經關掉 LINE 後台自己的自動回應、歡迎訊息</summary>
+    public bool LineAutoReplyOffConfirmed { get; init; }
+
+    public DateTime? CapabilitiesCheckedAt { get; init; }
+}
+
+/// <summary>店家自己設定的帳號資訊（管理員以上）；沒給的欄位不改</summary>
+public sealed record UpdateAccountSetupInput
+{
+    public LinePlan? Plan { get; init; }
+    public bool? LineAutoReplyOffConfirmed { get; init; }
 }
 
 /// <summary>好友匯入的狀態（最近一次）</summary>

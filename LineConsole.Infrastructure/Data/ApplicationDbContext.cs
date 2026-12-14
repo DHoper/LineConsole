@@ -111,6 +111,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IDataPro
         builder.Entity<LineOfficialAccountEntity>().HasIndex(x => x.ChannelId).IsUnique();
         builder.Entity<LineOfficialAccountEntity>().HasIndex(x => x.WorkspaceId);
         builder.Entity<LineOfficialAccountEntity>().Property(x => x.WebhookStatus).HasConversion<string>().HasMaxLength(20);
+        builder.Entity<LineOfficialAccountEntity>().Property(x => x.Plan).HasConversion<string>().HasMaxLength(20).HasDefaultValue(LineConsole.Domain.Entities.LinePlan.Unknown).HasSentinel(LineConsole.Domain.Entities.LinePlan.Unknown);
 
         // 用 LINE 的選單 ID 找本地紀錄（刪除、排程都會用到）
         builder.Entity<RichMenuEntity>()

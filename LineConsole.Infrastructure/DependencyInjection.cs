@@ -117,7 +117,7 @@ public static class DependencyInjection
         services.AddSingleton(new AuthOptions(configuration.GetValue("LineConsole:Auth:RequireConfirmedEmail", mode == AppMode.Live)));
 
         // 寄信：正式模式用 AWS SES；其他模式（或設定 LineConsole:Email:Provider=outbox）存在記憶體，展示模式畫面上看得到
-        services.AddSingleton<IPublicUrl, PublicUrl>();
+        services.AddSingleton<IPublicUrl>(new PublicUrl(configuration, simulatedLine: mode == AppMode.Demo));
         services.AddSingleton<DevEmailOutbox>();
         var emailProvider = configuration["LineConsole:Email:Provider"] ?? (mode == AppMode.Live ? "ses" : "outbox");
         if (string.Equals(emailProvider, "ses", StringComparison.OrdinalIgnoreCase))

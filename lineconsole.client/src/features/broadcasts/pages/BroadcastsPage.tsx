@@ -6,6 +6,9 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import Page from '@/components/Page';
 import ResponsiveTable from '@/components/ResponsiveTable';
+import { FeatureNotice, LineCostTag } from '@/features/accounts/components/LineFeature';
+import { PLAN_DETAILS, PLAN_LABELS } from '@/features/accounts/lib/lineCapabilities';
+import { useFeatureStatus } from '@/features/accounts/lib/useLineFeatures';
 import { useCurrentAccount } from '@/features/accounts/stores/currentAccount';
 import { formatDateTime, formatNumber } from '@/features/friends/utils/format';
 import NoAccount from '@/features/tags/components/NoAccount';
@@ -24,6 +27,7 @@ export default function BroadcastsPage() {
     const { data, isLoading } = useBroadcasts(accountId, page);
     const { save } = useBroadcastActions(accountId);
     const navigate = useNavigate();
+    const broadcastStatus = useFeatureStatus('broadcast');
 
     if (!account) return <NoAccount title="推播訊息" />;
 
@@ -73,11 +77,15 @@ export default function BroadcastsPage() {
             title="推播訊息"
             description="發訊息給全部好友或某個分眾，可以立即發送或預約時間。網址會自動換成追蹤連結，看得到有多少人點。"
             extra={
-                <Button type="primary" icon={<Plus size={16} />} loading={save.isPending} onClick={create}>
-                    新增推播
-                </Button>
+                <Flex align="center" gap={8} wrap>
+                    <LineCostTag cost="line" />
+                    <Button type="primary" icon={<Plus size={16} />} loading={save.isPending} onClick={create}>
+                        新增推播
+                    </Button>
+                </Flex>
             }
         >
+            <FeatureNotice status={broadcastStatus} />
             <QuotaCard accountId={accountId} />
 
             <Card title="所有推播" styles={{ body: { paddingTop: 8 } }}>
@@ -149,13 +157,25 @@ function timeText(b: Broadcast) {
 
 function QuotaCard({ accountId }: { accountId: string }) {
     const { data: quota, isLoading } = useMessageQuota(accountId);
+    const account = useCurrentAccount();
+    const plan = account?.plan ?? 'Unknown';
     const percent = quota?.limit ? Math.min(100, Math.round((quota.used / quota.limit) * 100)) : 0;
     const low = percent >= 90;
 
     return (
         <Card title="本月訊息則數">
             <Typography.Paragraph type="secondary" className="text-sm">
-                LINE 官方帳號每個月可以免費發的則數有上限，依收到訊息的人數計算（發給 100 人＝100 則）。測試發送也算。
+                LINE 官方帳號每個月可以免費發的則數有上限，依收到訊息的人數計算（發給 100 人＝100 則）。測試發送也算。自動回覆、歡迎訊息不算。
+            </Typography.Paragraph>
+            <Typography.Paragraph className="text-sm">
+                你的 LINE 方案：
+                {plan === 'Unknown' ? (
+                    <Link to="/accounts">還沒選，到「官方帳號」頁選一下</Link>
+                ) : (
+                    <span className="font-medium">
+                        {PLAN_LABELS[plan]}（{PLAN_DETAILS[plan]}）
+                    </span>
+                )}
             </Typography.Paragraph>
             {isLoading ? (
                 <Skeleton active paragraph={{ rows: 1 }} title={false} />
@@ -189,7 +209,17 @@ function QuotaCard({ accountId }: { accountId: string }) {
                         aria-valuemin={0}
                         aria-valuemax={100}
                     />
-                    {low && <Alert type="warning" showIcon title="這個月的則數快用完了，超過的部分會發送失敗。可以縮小發送對象，或到 LINE 官方帳號後台升級方案。" />}
+                    {low && (
+                        <Alert
+                            type="warning"
+                            showIcon
+                            title={
+                                plan === 'Light'
+                                    ? '這個月的則數快用完了。輕用量不能加購，用完要等下個月 1 號；急的話可以到 LINE 官方帳號後台升級中用量。'
+                                    : '這個月的則數快用完了，超過的部分會發送失敗。可以縮小發送對象，或到 LINE 官方帳號後台調高加購上限。'
+                            }
+                        />
+                    )}
                 </div>
             )}
         </Card>

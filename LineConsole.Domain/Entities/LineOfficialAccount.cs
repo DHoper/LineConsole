@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace LineConsole.Domain.Entities;
 
@@ -42,6 +42,21 @@ public class LineOfficialAccount
 
     /// <summary>最後一次檢查／設定 Webhook 的時間（UTC）</summary>
     public DateTime? WebhookCheckedAt { get; set; }
+
+    /// <summary>店家在 LINE 用的訊息方案（店家自己選；不確定就是 Unknown）。只用來顯示提醒，不影響功能</summary>
+    public LinePlan Plan { get; set; } = LinePlan.Unknown;
+
+    /// <summary>
+    /// LINE 有沒有開放「好友名單」給這個帳號（認證帳號、進階帳號才有）。null＝還沒檢查。
+    /// 沒有的話不能一次匯入舊好友，舊好友要互動之後才會出現。
+    /// </summary>
+    public bool? FollowersApiAvailable { get; set; }
+
+    /// <summary>店家確認過已經關掉 LINE 官方帳號後台自己的自動回應、歡迎訊息（不然客人會收到兩份）。LINE 沒有提供查詢方式，只能請店家確認</summary>
+    public bool LineAutoReplyOffConfirmed { get; set; }
+
+    /// <summary>最後一次向 LINE 檢查帳號狀態（認證、名稱）的時間（UTC）</summary>
+    public DateTime? CapabilitiesCheckedAt { get; set; }
 
     /// <summary>建立時間（UTC）</summary>
     public DateTime CreatedAt { get; init; }
@@ -97,6 +112,19 @@ public class LineOfficialAccount
             UpdatedAt = updatedAt
         };
     }
+}
+
+/// <summary>LINE 官方帳號的訊息方案（台灣）</summary>
+public enum LinePlan
+{
+    /// <summary>店家還沒選／不確定</summary>
+    Unknown = 0,
+    /// <summary>輕用量：免費，每月 200 則，用完不能加購</summary>
+    Light = 1,
+    /// <summary>中用量：每月 3,000 則，可以加購</summary>
+    Standard = 2,
+    /// <summary>高用量：每月 6,000 則，可以加購</summary>
+    Pro = 3
 }
 
 /// <summary>Webhook 設定狀態</summary>

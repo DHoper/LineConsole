@@ -24,6 +24,7 @@ public static class AuditActions
     public const string AccountAdded = "account.added";
     public const string AccountRemoved = "account.removed";
     public const string WebhookConfigured = "account.webhook_configured";
+    public const string AccountSetupUpdated = "account.setup_updated";
     public const string FriendsImportStarted = "friends.import_started";
     public const string TagCreated = "tag.created";
     public const string TagUpdated = "tag.updated";
@@ -51,6 +52,7 @@ public static class AuditActions
         [AccountAdded] = "綁定官方帳號",
         [AccountRemoved] = "解除綁定官方帳號",
         [WebhookConfigured] = "設定 Webhook",
+        [AccountSetupUpdated] = "更改官方帳號設定（LINE 方案、自動回應）",
         [FriendsImportStarted] = "開始匯入好友",
         [TagCreated] = "新增標籤",
         [TagUpdated] = "修改標籤",

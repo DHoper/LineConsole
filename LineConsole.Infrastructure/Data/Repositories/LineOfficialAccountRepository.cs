@@ -1,4 +1,4 @@
-﻿using LineConsole.Application.LineOfficialAccounts.Interfaces;
+using LineConsole.Application.LineOfficialAccounts.Interfaces;
 using LineConsole.Domain.Entities;
 using LineConsole.Infrastructure.Data.EfEntities;
 using LineConsole.Infrastructure.Media;
@@ -80,6 +80,20 @@ public class LineOfficialAccountRepository : ILineOfficialAccountRepository
     public Task<bool> ExistsChannelAsync(string channelId, CancellationToken ct = default) =>
         _db.LineOfficialAccounts.AnyAsync(x => x.ChannelId == channelId, ct);
 
+    public async Task UpdateSetupAsync(Guid lineOfficialAccountId, LinePlan plan, bool? followersApiAvailable, bool lineAutoReplyOffConfirmed,
+        DateTime? capabilitiesCheckedAt, string? basicId, CancellationToken ct = default)
+    {
+        var entity = await _db.LineOfficialAccounts.FirstOrDefaultAsync(a => a.Id == lineOfficialAccountId, ct);
+        if (entity is null) return;
+        entity.Plan = plan;
+        entity.FollowersApiAvailable = followersApiAvailable;
+        entity.LineAutoReplyOffConfirmed = lineAutoReplyOffConfirmed;
+        entity.CapabilitiesCheckedAt = capabilitiesCheckedAt;
+        if (basicId is not null) entity.BasicId = basicId;
+        entity.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+    }
+
     public async Task UpdateWebhookStatusAsync(Guid lineOfficialAccountId, WebhookSetupStatus status, string? message, DateTime checkedAt, CancellationToken ct = default)
     {
         var entity = await _db.LineOfficialAccounts.FirstOrDefaultAsync(x => x.Id == lineOfficialAccountId, ct);
@@ -104,6 +118,10 @@ public class LineOfficialAccountRepository : ILineOfficialAccountRepository
             WebhookStatus = account.WebhookStatus,
             WebhookMessage = account.WebhookMessage,
             WebhookCheckedAt = account.WebhookCheckedAt,
+            Plan = account.Plan,
+            FollowersApiAvailable = account.FollowersApiAvailable,
+            LineAutoReplyOffConfirmed = account.LineAutoReplyOffConfirmed,
+            CapabilitiesCheckedAt = account.CapabilitiesCheckedAt,
             ChannelSecret = _protector.Protect(account.ChannelSecret),
             ChannelAccessToken = _protector.Protect(account.ChannelAccessToken),
             CreatedAt = account.CreatedAt,
@@ -163,6 +181,10 @@ public class LineOfficialAccountRepository : ILineOfficialAccountRepository
         account.WebhookStatus = e.WebhookStatus;
         account.WebhookMessage = e.WebhookMessage;
         account.WebhookCheckedAt = e.WebhookCheckedAt;
+        account.Plan = e.Plan;
+        account.FollowersApiAvailable = e.FollowersApiAvailable;
+        account.LineAutoReplyOffConfirmed = e.LineAutoReplyOffConfirmed;
+        account.CapabilitiesCheckedAt = e.CapabilitiesCheckedAt;
         return account;
     }
 }

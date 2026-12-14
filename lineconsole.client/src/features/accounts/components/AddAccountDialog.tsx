@@ -66,8 +66,11 @@ export default function AddAccountDialog({ trigger }: { trigger: React.ReactNode
             >
                 <div className="flex flex-col gap-4">
                     <Typography.Paragraph type="secondary" className="!mb-0">
-                        在 LINE Developers 後台可以找到這些值。送出後會先向 LINE 驗證 Access Token，再自動設定 Webhook、匯入現有好友。
-                        憑證加密存放，之後不會再顯示。
+                        先在 LINE 官方帳號後台（LINE Official Account Manager）→「設定」→「Messaging API」按「啟用」，再到{' '}
+                        <a href="https://developers.line.biz/console/" target="_blank" rel="noreferrer" className="underline">
+                            LINE Developers
+                        </a>{' '}
+                        複製下面三個值。送出後會向 LINE 驗證，再自動設定 Webhook、檢查是不是認證帳號、匯入現有好友。憑證加密存放，之後不會再顯示。
                     </Typography.Paragraph>
                     {demo && (
                         <Alert
@@ -86,10 +89,10 @@ export default function AddAccountDialog({ trigger }: { trigger: React.ReactNode
                         <Form.Item label="顯示名稱（選填，不填就用 LINE 上的名稱）" htmlFor="channelName">
                             <Input id="channelName" value={form.channelName} onChange={set('channelName')} />
                         </Form.Item>
-                        <Form.Item label="Channel ID" htmlFor="channelId">
+                        <Form.Item label="Channel ID" htmlFor="channelId" help="在 Basic settings 頁面">
                             <Input id="channelId" inputMode="numeric" placeholder="例如 2001234567" value={form.channelId} onChange={set('channelId')} />
                         </Form.Item>
-                        <Form.Item label="Channel Secret" htmlFor="channelSecret">
+                        <Form.Item label="Channel Secret" htmlFor="channelSecret" help="也在 Basic settings 頁面">
                             <Input.Password id="channelSecret" value={form.channelSecret} onChange={set('channelSecret')} />
                         </Form.Item>
                         <Form.Item label="Channel Access Token（長期）" htmlFor="channelAccessToken" help="在 Messaging API 頁面最下面，沒有就按 Issue 產生">

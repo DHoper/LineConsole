@@ -33,6 +33,10 @@ public interface ILineOfficialAccountRepository
 
     Task AddAsync(LineOfficialAccount account, CancellationToken ct = default);
 
+    /// <summary>存帳號設定檢查的結果（方案、認證、店家確認事項）；basicId 為 null 就不改</summary>
+    Task UpdateSetupAsync(Guid lineOfficialAccountId, LinePlan plan, bool? followersApiAvailable, bool lineAutoReplyOffConfirmed,
+        DateTime? capabilitiesCheckedAt, string? basicId, CancellationToken ct = default);
+
     Task UpdateWebhookStatusAsync(Guid lineOfficialAccountId, WebhookSetupStatus status, string? message, DateTime checkedAt, CancellationToken ct = default);
 
     /// <summary>刪除官方帳號，連同它在本地的所有資料（圖文選單紀錄、排程、好友、Webhook 事件…）</summary>

@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace LineConsole.Infrastructure.Data.EfEntities;
@@ -49,6 +49,18 @@ public class LineOfficialAccountEntity
 
     [Column("webhook_checked_at")]
     public DateTime? WebhookCheckedAt { get; set; }
+
+    [Column("line_plan")]
+    public LineConsole.Domain.Entities.LinePlan Plan { get; set; } // 店家選的 LINE 訊息方案
+
+    [Column("followers_api_available")]
+    public bool? FollowersApiAvailable { get; set; } // LINE 有沒有開放好友名單（認證帳號才有）；null＝還沒檢查
+
+    [Column("line_auto_reply_off_confirmed")]
+    public bool LineAutoReplyOffConfirmed { get; set; } // 店家確認關掉了 LINE 後台自己的自動回應
+
+    [Column("capabilities_checked_at")]
+    public DateTime? CapabilitiesCheckedAt { get; set; } // 最後一次檢查帳號狀態的時間
 
     [Required]
     [Column("created_at")]

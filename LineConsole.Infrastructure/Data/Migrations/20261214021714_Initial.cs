@@ -594,6 +594,10 @@ namespace LineConsole.Infrastructure.Data.Migrations
                     webhook_status = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
                     webhook_message = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
                     webhook_checked_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    line_plan = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false, defaultValue: "Unknown"),
+                    followers_api_available = table.Column<bool>(type: "boolean", nullable: true),
+                    line_auto_reply_off_confirmed = table.Column<bool>(type: "boolean", nullable: false),
+                    capabilities_checked_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     updated_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
                 },

@@ -3,6 +3,7 @@ import { Menu as MenuIcon, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 
+import AccountIssuesBanner from '@/features/accounts/components/AccountIssuesBanner';
 import DemoBanner from '@/features/system/components/DemoBanner';
 import SidebarMenu, { Logo } from '@/layouts/Sidebar';
 import TheHeader from '@/layouts/TheHeader';
@@ -87,6 +88,7 @@ export default function MainLayout() {
                     <TheHeader compact={!screens.md} />
                 </Layout.Header>
                 <Layout.Content className="p-3 sm:p-4 md:p-6">
+                    <AccountIssuesBanner />
                     <Outlet />
                 </Layout.Content>
             </Layout>

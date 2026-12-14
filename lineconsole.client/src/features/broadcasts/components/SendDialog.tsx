@@ -2,6 +2,9 @@ import { Alert, Button, DatePicker, Descriptions, Flex, Grid, Modal, Radio, Time
 import dayjs, { type Dayjs } from 'dayjs';
 import { useState } from 'react';
 
+import { LineCostTag } from '@/features/accounts/components/LineFeature';
+import { isLightPlan } from '@/features/accounts/lib/lineCapabilities';
+import { useCurrentAccount } from '@/features/accounts/stores/currentAccount';
 import { formatNumber } from '@/features/friends/utils/format';
 
 import { type AudienceEstimate, type MessageQuota } from '../api/broadcastsAPI';
@@ -24,6 +27,8 @@ export default function SendDialog({ open, audienceLabel, estimate, quota, pendi
     const [when, setWhen] = useState<Dayjs | null>(() => dayjs(defaultScheduleValue()));
     // 手機太窄放不下「日期＋時間」同一個面板，拆成兩個選擇器
     const narrow = Grid.useBreakpoint().sm === false;
+    const account = useCurrentAccount();
+    const light = !!account && isLightPlan(account, quota);
     const count = estimate?.count ?? 0;
     const short = quota?.remaining != null && count > quota.remaining;
     const invalidWhen = mode === 'later' && (!when || !when.isValid() || when.valueOf() <= Date.now());
@@ -45,9 +50,10 @@ export default function SendDialog({ open, audienceLabel, estimate, quota, pendi
             }
         >
             <div className="space-y-4">
-                <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
-                    發出去之後就收不回來了（LINE 不能收回推播）。
-                </Typography.Paragraph>
+                <Flex align="center" justify="space-between" gap={8} wrap>
+                    <Typography.Text type="secondary">發出去之後就收不回來了（LINE 不能收回推播）。</Typography.Text>
+                    <LineCostTag cost="line" />
+                </Flex>
 
                 <div className="rounded-lg bg-black/[0.03] dark:bg-white/[0.05] p-3">
                     <Descriptions
@@ -80,7 +86,15 @@ export default function SendDialog({ open, audienceLabel, estimate, quota, pendi
                 </div>
 
                 {short && (
-                    <Alert type="warning" showIcon title="本月剩下的則數不夠，超過的部分會發送失敗。可以先縮小對象，或到 LINE 官方帳號後台升級方案。" />
+                    <Alert
+                        type="warning"
+                        showIcon
+                        title={
+                            light
+                                ? '本月剩下的則數不夠，超過的部分會發送失敗。輕用量（免費）不能加購：可以先用分眾縮小對象、等下個月 1 號，或到 LINE 官方帳號後台升級中用量。'
+                                : '本月剩下的則數不夠，超過的部分會發送失敗。可以先用分眾縮小對象，或到 LINE 官方帳號後台調高加購上限（加購另外收費）。'
+                        }
+                    />
                 )}
                 {count === 0 && estimate && <Alert type="error" showIcon title="目前沒有符合的好友，發送時如果還是沒有人，這則推播會標成失敗。" />}
 

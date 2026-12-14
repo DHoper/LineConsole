@@ -73,8 +73,69 @@ public class OfficialAccountService : IOfficialAccountService
         await _audit.WriteAsync(ctx.WorkspaceId, AuditActions.AccountAdded, name, account.BasicId, ct);
 
         await SetupWebhookAsync(account, token, ct);
+        await ProbeCapabilitiesAsync(account, token, bot, ct);
         await EnqueueImportAsync(account.Id, ctx.WorkspaceId, ct);
         return ToSummary(account);
+    }
+
+    public async Task<OfficialAccountSummary> CheckCapabilitiesAsync(Guid lineOfficialAccountId, CancellationToken ct = default)
+    {
+        await _access.RequireAsync(lineOfficialAccountId, WorkspaceRole.Member, ct);
+        var account = await _accounts.FindAsync(lineOfficialAccountId, ct)
+                      ?? throw new NotFoundException(OfficialAccountAccess.NotFoundCode, "找不到這個 LINE 官方帳號");
+        var token = await _accounts.GetAccessTokenAsync(lineOfficialAccountId, ct);
+        var bot = await VerifyWithLineAsync(token, ct);
+        await ProbeCapabilitiesAsync(account, token, bot, ct);
+        return ToSummary(account);
+    }
+
+    public async Task<OfficialAccountSummary> UpdateSetupAsync(Guid lineOfficialAccountId, UpdateAccountSetupInput input, CancellationToken ct = default)
+    {
+        var membership = await _access.RequireAsync(lineOfficialAccountId, WorkspaceRole.Admin, ct);
+        var account = await _accounts.FindAsync(lineOfficialAccountId, ct)
+                      ?? throw new NotFoundException(OfficialAccountAccess.NotFoundCode, "找不到這個 LINE 官方帳號");
+        if (input.Plan is { } plan)
+        {
+            if (!Enum.IsDefined(plan))
+                throw new AppException("ACCOUNT_INVALID", "LINE 方案只能選輕用量、中用量、高用量或不確定");
+            account.Plan = plan;
+        }
+        if (input.LineAutoReplyOffConfirmed is { } confirmed)
+            account.LineAutoReplyOffConfirmed = confirmed;
+
+        await _accounts.UpdateSetupAsync(account.Id, account.Plan, account.FollowersApiAvailable, account.LineAutoReplyOffConfirmed,
+            account.CapabilitiesCheckedAt, null, ct);
+        await _audit.WriteAsync(membership.WorkspaceId, AuditActions.AccountSetupUpdated, account.ChannelName,
+            $"方案：{account.Plan}；已關 LINE 自動回應：{(account.LineAutoReplyOffConfirmed ? "是" : "否")}", ct);
+        return ToSummary(account);
+    }
+
+    /// <summary>
+    /// 問 LINE 這個帳號能用什麼：好友名單 API 只開放給認證帳號、進階帳號（一般帳號回 403）。
+    /// 只拿 1 筆，不會真的匯入。LINE 暫時出錯就維持原本的結果，不擋住綁定。
+    /// </summary>
+    private async Task ProbeCapabilitiesAsync(LineOfficialAccount account, string token, LineBotInfo bot, CancellationToken ct)
+    {
+        bool? followers = account.FollowersApiAvailable;
+        try
+        {
+            await _line.SendAsync(HttpMethod.Get, "/v2/bot/followers/ids?limit=1", token, ct: ct);
+            followers = true;
+        }
+        catch (LineApiException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
+        {
+            followers = false;
+        }
+        catch (LineApiException ex)
+        {
+            _logger.LogWarning(ex, "檢查好友名單權限失敗：帳號 {AccountId}", account.Id);
+        }
+
+        account.FollowersApiAvailable = followers;
+        account.CapabilitiesCheckedAt = _time.GetUtcNow().UtcDateTime;
+        if (!string.IsNullOrWhiteSpace(bot.BasicId)) account.BasicId = bot.BasicId;
+        await _accounts.UpdateSetupAsync(account.Id, account.Plan, followers, account.LineAutoReplyOffConfirmed,
+            account.CapabilitiesCheckedAt, account.BasicId, ct);
     }
 
     public async Task DeleteAsync(Guid lineOfficialAccountId, CancellationToken ct = default)
@@ -205,7 +266,11 @@ public class OfficialAccountService : IOfficialAccountService
             WebhookStatus = a.WebhookStatus,
             WebhookMessage = a.WebhookMessage,
             WebhookCheckedAt = a.WebhookCheckedAt is { } t ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : null,
-            WebhookUrl = WebhookUrlOf(a.Id)
+            WebhookUrl = WebhookUrlOf(a.Id),
+            Plan = a.Plan,
+            FollowersApiAvailable = a.FollowersApiAvailable,
+            LineAutoReplyOffConfirmed = a.LineAutoReplyOffConfirmed,
+            CapabilitiesCheckedAt = a.CapabilitiesCheckedAt is { } c ? DateTime.SpecifyKind(c, DateTimeKind.Utc) : null
         };
 
     private sealed record WebhookEndpointInfo

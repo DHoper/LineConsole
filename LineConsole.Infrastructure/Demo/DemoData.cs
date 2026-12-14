@@ -1,3 +1,4 @@
+using LineConsole.Domain.Entities;
 namespace LineConsole.Infrastructure.Demo;
 
 /// <summary>
@@ -26,8 +27,12 @@ public static class DemoData
     /// <param name="SilentFollowers">綁定前就加好友、之後都沒互動的人：只有「匯入好友」才找得到（展示匯入功能）</param>
     /// <param name="Verified">認證帳號才能用好友名單 API；未認證的帳號匯入會失敗（展示失敗時的說明）</param>
     /// <param name="Tags">展示標籤、自動貼標規則、分眾、分眾選單（只有咖啡館有）</param>
+    /// <param name="Plan">LINE 訊息方案：咖啡館中用量（3,000 則）、選物店輕用量（200 則，展示「則數快用完」「功能被鎖」的提醒）</param>
+    /// <param name="QuotaUsed">本月已經用掉的則數（展示用）</param>
+    /// <param name="LineAutoReplyOff">店家確認過已關掉 LINE 自己的自動回應（選物店沒有，展示提醒）</param>
     public sealed record Account(string ChannelName, string ChannelId, string AccessToken, string ChannelSecret, Menu[] Menus, Audience Audience,
-        int SilentFollowers = 0, bool Verified = true, bool Tags = false);
+        int SilentFollowers = 0, bool Verified = true, bool Tags = false,
+        LinePlan Plan = LinePlan.Standard, int QuotaUsed = 0, bool LineAutoReplyOff = true);
 
     /// <summary>展示標籤：名稱、顏色</summary>
     public static readonly (string Name, string Color)[] TagList =
@@ -168,6 +173,7 @@ public static class DemoData
                 new(833, 0, 833, Half, "message", Text: "免運門檻"),
                 new(1666, 0, 834, Half, "message", Text: "滿額贈"),
             ], Schedule: new(StartAfterMinutes: 7 * 24 * 60, DurationMinutes: 3 * 24 * 60)),
-        ], new Audience(ExistingFriends: 45, WeekdayFollows: 2, WeekendFollows: 4, DailyChurn: 0.02, CampaignDaysAgo: 20, Seed: 23), Verified: false),
+        ], new Audience(ExistingFriends: 45, WeekdayFollows: 2, WeekendFollows: 4, DailyChurn: 0.02, CampaignDaysAgo: 20, Seed: 23), Verified: false,
+            Plan: LinePlan.Light, QuotaUsed: 168, LineAutoReplyOff: false),
     ];
 }

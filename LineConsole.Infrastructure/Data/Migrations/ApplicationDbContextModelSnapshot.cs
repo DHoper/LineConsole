@@ -612,6 +612,10 @@ namespace LineConsole.Infrastructure.Data.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("basic_id");
 
+                    b.Property<DateTime?>("CapabilitiesCheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("capabilities_checked_at");
+
                     b.Property<string>("ChannelAccessToken")
                         .IsRequired()
                         .HasColumnType("text")
@@ -637,6 +641,22 @@ namespace LineConsole.Infrastructure.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<bool?>("FollowersApiAvailable")
+                        .HasColumnType("boolean")
+                        .HasColumnName("followers_api_available");
+
+                    b.Property<bool>("LineAutoReplyOffConfirmed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("line_auto_reply_off_confirmed");
+
+                    b.Property<string>("Plan")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Unknown")
+                        .HasColumnName("line_plan");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")

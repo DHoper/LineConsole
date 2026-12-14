@@ -41,6 +41,16 @@ public class LineOfficialAccountsController : ControllerBase
     public async Task<ApiResponse<OfficialAccountSummary>> ConfigureWebhookAsync([FromRoute] Guid lineOfficialAccountId, CancellationToken ct) =>
         ApiResponse<OfficialAccountSummary>.SuccessResponse(await _accounts.ConfigureWebhookAsync(lineOfficialAccountId, ct));
 
+    /// <summary>重新向 LINE 檢查帳號狀態（認證帳號、@ID）</summary>
+    [HttpPost("{lineOfficialAccountId:guid}/check")]
+    public async Task<ApiResponse<OfficialAccountSummary>> CheckAsync([FromRoute] Guid lineOfficialAccountId, CancellationToken ct) =>
+        ApiResponse<OfficialAccountSummary>.SuccessResponse(await _accounts.CheckCapabilitiesAsync(lineOfficialAccountId, ct));
+
+    /// <summary>店家設定 LINE 方案、確認已關掉 LINE 自己的自動回應</summary>
+    [HttpPut("{lineOfficialAccountId:guid}/setup")]
+    public async Task<ApiResponse<OfficialAccountSummary>> UpdateSetupAsync([FromRoute] Guid lineOfficialAccountId, [FromBody] UpdateAccountSetupInput input, CancellationToken ct) =>
+        ApiResponse<OfficialAccountSummary>.SuccessResponse(await _accounts.UpdateSetupAsync(lineOfficialAccountId, input, ct));
+
     /// <summary>開始匯入好友（背景進行）</summary>
     [HttpPost("{lineOfficialAccountId:guid}/friends/import")]
     public async Task<ApiResponse<FollowerImportStatus>> StartImportAsync([FromRoute] Guid lineOfficialAccountId, CancellationToken ct) =>

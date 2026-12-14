@@ -20,6 +20,15 @@ public interface IOfficialAccountService
     /// <summary>重新設定 Webhook（管理員以上）：例如店家在 LINE 後台改過設定、或第一次設定失敗</summary>
     Task<OfficialAccountSummary> ConfigureWebhookAsync(Guid lineOfficialAccountId, CancellationToken ct = default);
 
+    /// <summary>
+    /// 重新向 LINE 檢查帳號狀態（成員以上）：@ID、有沒有開放好友名單（認證帳號）。
+    /// 店家在 LINE 那邊開通了什麼之後，按「重新檢查」就會更新。
+    /// </summary>
+    Task<OfficialAccountSummary> CheckCapabilitiesAsync(Guid lineOfficialAccountId, CancellationToken ct = default);
+
+    /// <summary>店家設定 LINE 方案、確認已關掉 LINE 自己的自動回應（管理員以上）</summary>
+    Task<OfficialAccountSummary> UpdateSetupAsync(Guid lineOfficialAccountId, UpdateAccountSetupInput input, CancellationToken ct = default);
+
     /// <summary>開始匯入好友（管理員以上）。已經有一個在跑就回傳那一個</summary>
     Task<FollowerImportStatus> StartFollowerImportAsync(Guid lineOfficialAccountId, CancellationToken ct = default);
 

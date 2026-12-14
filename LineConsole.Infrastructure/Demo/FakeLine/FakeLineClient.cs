@@ -159,7 +159,9 @@ public sealed partial class FakeLineClient : ILineClient
         if (path == "/v2/bot/channel/webhook/endpoint" && method == HttpMethod.Put)
         {
             var url = (string?)ToJsonObject(body)["endpoint"];
-            if (string.IsNullOrWhiteSpace(url) || !url.StartsWith("https://", StringComparison.Ordinal))
+            // 真的 LINE 只收 https；展示模式在本機跑，模擬的 LINE 不會真的連過來，所以本機網址也收
+            if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                || !(uri.Scheme == Uri.UriSchemeHttps || uri.IsLoopback))
                 throw BadRequest("Invalid webhook endpoint URL");
             channel.WebhookEndpoint = url;
             return Ok(new JsonObject());
