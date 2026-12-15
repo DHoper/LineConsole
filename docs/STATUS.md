@@ -39,7 +39,7 @@
 - 查問題的地方：CloudWatch Logs `/protogonos/lineconsole`（stream `app`）、`/protogonos/host`（`caddy`、`postgres`）；`protogonos-sync` 的日誌只在主機 `journalctl -u protogonos-sync`。SSM Run Command 在主機跑 `docker ps -a`、`docker logs protogonos-lineconsole-1`、`docker top protogonos-lineconsole-1`。見 [DEPLOY.md](DEPLOY.md)「出事時」。
 - **平台管理員帳號已建好**（23:54 查資料庫：1 個已驗證帳號、角色 Admin）。Email 和密碼在 SSM `/protogonos/lineconsole/prod/Seed/`，密碼到 AWS 主控台 → Systems Manager → 參數存放區 → `AdminPassword` →「顯示」。登入後建議改密碼。
 - 23:54 確認 `init: true` 生效：容器裡 1 號程序是 `docker-init`，dotnet 在它底下。
-- **寄信（SES）還在沙盒模式**（2026-12-15 查）：網域 `protogonosstudio.com` 驗證和 DKIM 都通過了，但帳號還沒開正式寄信權限，只能寄給在 SES 驗證過的信箱、每天最多 200 封。開店邀請信、註冊驗證信寄給一般人會失敗；**2026-12-15 已送出解除沙盒的申請**（交易型信件、網址 lineconsole.protogonosstudio.com，狀態 PENDING），AWS 通常 1 天內回覆，結果寄到 AWS 帳號的信箱。退信和被檢舉的地址會自動停寄（帳號層級的停寄名單已開）。
+- **寄信（SES）已解除沙盒**：2026-12-15 申請、當天核准（Case 179731491200144）。現在能寄給任何信箱，每天上限 50,000 封、每秒 14 封。網域 `protogonosstudio.com` 驗證和 DKIM 都通過；退信和被檢舉的地址會自動停寄（帳號層級停寄名單已開）。
 - 其他觀察：Caddy 的錯誤日誌會把 CloudFront 帶的請求標頭（包含 `X-Origin-Verify` 驗證值）寫進 CloudWatch `/protogonos/host`，之後可在 protogonos-infra 的 Caddy 設定裡不要記這個標頭。
 
 ## 費用提醒
@@ -50,11 +50,10 @@
 ## 下一步
 
 1. 用平台管理員帳號登入正式網站，改密碼。
-2. 等 AWS 核准解除 SES 沙盒（已申請）；核准前邀請信、驗證信寄不到一般人的信箱，也不要靠「忘記密碼」。
-3. 用自己的官方帳號實測。以下都只跟模擬的 LINE／假的 AI 測過：認證偵測（試讀好友名單回 403）、Webhook 自動設定、批次綁定選單、推播（含重試金鑰、則數 API）、S3 存圖、回覆 API、「輸入中…」、個人連結、真的 DeepSeek（和 Claude）API。
-4. **M11 內部測試需要的部分**：新手教學（「開始使用」清單＋每頁導覽提示，使用者要求的）、手機逐頁實測補細節、監控與警報（這次如果有「網站 5xx」或「CPU 長時間滿載」的警報，就能更早發現）。
-5. 從「平台管理」寄開店邀請給內部人員測試，收集回饋。
-6. 決定價格後再做 M10（方案、綠界、電子發票）；開賣前做官網、條款、隱私權政策、退款政策、CSP。
+2. 用自己的官方帳號實測。以下都只跟模擬的 LINE／假的 AI 測過：認證偵測（試讀好友名單回 403）、Webhook 自動設定、批次綁定選單、推播（含重試金鑰、則數 API）、S3 存圖、回覆 API、「輸入中…」、個人連結、真的 DeepSeek（和 Claude）API。
+3. **M11 內部測試需要的部分**：新手教學（「開始使用」清單＋每頁導覽提示，使用者要求的）、手機逐頁實測補細節、監控與警報（這次如果有「網站 5xx」或「CPU 長時間滿載」的警報，就能更早發現）。
+4. 從「平台管理」寄開店邀請給內部人員測試，收集回饋。
+5. 決定價格後再做 M10（方案、綠界、電子發票）；開賣前做官網、條款、隱私權政策、退款政策、CSP。
 
 ## 已知的小問題
 
