@@ -4,6 +4,7 @@ import { Ban, Copy, RotateCcw, Send, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Navigate } from 'react-router-dom';
 
+import InviteLinkResult from '@/components/InviteLinkResult';
 import Page from '@/components/Page';
 import ResponsiveTable from '@/components/ResponsiveTable';
 import { useAuth } from '@/features/auth/stores/useAuth';
@@ -101,6 +102,7 @@ function InvitationsTab() {
     const revoke = useRevokePlatformInvitation();
     const [email, setEmail] = useState('');
     const [note, setNote] = useState('');
+    const [created, setCreated] = useState<PlatformInvitation | null>(null);
 
     const send = () => {
         const e = email.trim();
@@ -111,8 +113,8 @@ function InvitationsTab() {
         invite.mutate(
             { email: e, note: note.trim() || undefined },
             {
-                onSuccess: () => {
-                    toast.success(`已寄出邀請信給 ${e}`);
+                onSuccess: (res) => {
+                    setCreated(res.data ?? null);
                     setEmail('');
                     setNote('');
                 },
@@ -152,7 +154,7 @@ function InvitationsTab() {
         <div className="space-y-4">
             <Card title="寄開店邀請">
                 <Typography.Paragraph type="secondary">
-                    對方會收到一封信，點信裡的連結就能註冊、建立自己的店家（不用再驗證 Email）。連結 14 天內有效、只能用一次。
+                    按「寄出邀請」後會寄信給對方，畫面也會給你一條連結，可以直接用 LINE 傳給對方。對方點連結就能註冊、建立自己的店家（不用再驗證 Email）。連結 14 天內有效、只能用一次。
                 </Typography.Paragraph>
                 <Form layout="vertical" component="form" onFinish={send} requiredMark={false}>
                     <Row gutter={12}>
@@ -179,6 +181,11 @@ function InvitationsTab() {
                         </Col>
                     </Row>
                 </Form>
+                {created?.link && (
+                    <div className="mt-2">
+                        <InviteLinkResult email={created.email} link={created.link} emailSent={created.emailSent} />
+                    </div>
+                )}
             </Card>
 
             <Card title="寄過的邀請" styles={{ body: { padding: 0 } }}>

@@ -97,3 +97,28 @@ public sealed class PublicUrl : IPublicUrl
     public string BaseUrl { get; }
     public bool IsReachableFromInternet { get; }
 }
+
+public static class EmailSenderExtensions
+{
+    /// <summary>
+    /// 寄信，失敗不中斷（邀請這類有別的送達方式的信用）：回傳有沒有寄出。
+    /// 例如 AWS 寄信還在試用模式時，寄給沒驗證過的信箱會失敗；邀請照樣建立，畫面給連結讓人自己傳。
+    /// </summary>
+    public static async Task<bool> TrySendAsync(this IEmailSender sender, EmailMessage message, ILogger logger, CancellationToken ct = default)
+    {
+        try
+        {
+            await sender.SendAsync(message, ct);
+            return true;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "信沒寄出去：{Subject}", message.Subject);
+            return false;
+        }
+    }
+}

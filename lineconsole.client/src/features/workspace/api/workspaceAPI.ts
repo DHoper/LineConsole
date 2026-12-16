@@ -30,6 +30,9 @@ export interface Invitation {
     createdAt: string;
     expiresAt: string;
     invitedBy: string | null;
+    /** 只有剛建立時有：邀請連結（可以自己用 LINE 傳）、信有沒有寄出 */
+    link?: string | null;
+    emailSent?: boolean | null;
 }
 
 export interface Team {
@@ -93,7 +96,7 @@ export const useAuditLogs = (page: number, enabled: boolean) =>
     useQuery({ queryKey: ['workspace', 'audit', page], queryFn: () => workspaceAPI.auditLogs(page), select: (r) => r.data, enabled });
 
 /** 改了團隊或名稱：團隊、工作區、「我是誰」（工作區名稱、角色）都重抓 */
-function useTeamMutation<T>(fn: (input: T) => Promise<unknown>) {
+function useTeamMutation<T, R>(fn: (input: T) => Promise<R>) {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: fn,

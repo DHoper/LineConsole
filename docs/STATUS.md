@@ -15,7 +15,7 @@
 ## 程式
 
 - 分支 `claude/clever-hopper-23di4o`：`revamp`（M0–M3）＋ M4 正式環境地基 ＋ M6 店家帳號與團隊 ＋ M7 標籤與分眾 ＋ M8 推播 ＋ **M9 自動回覆（AI 預設 DeepSeek）** ＋ 選單拿掉「規劃中」 ＋ 畫面改用 Ant Design ＋ 帳號類型與功能可見度 ＋ **受邀註冊與平台管理後台**。還沒合併進 `main`。
-- 測試：156 個，SQLite 和 PostgreSQL 都全部通過；前端型別檢查、lint、建置、端對端測試都過。DeepSeek 只跟假的 DeepSeek 伺服器測過（這個工作環境連不到 DeepSeek，也沒有金鑰）。
+- 測試：157 個，SQLite 和 PostgreSQL 都全部通過；前端型別檢查、lint、建置、端對端測試都過。DeepSeek 只跟假的 DeepSeek 伺服器測過（這個工作環境連不到 DeepSeek，也沒有金鑰）。
 - M9 用無頭瀏覽器實際走過：自動回覆五個分頁、試問 AI、營業時間跨夜、「試試看」送出後回覆紀錄；推播的「12 位點過」「點了就貼」、新草稿選標籤。截圖給使用者看過；另外做了一份只能看、不能存的展示畫面副本放在 claude.ai（私人頁面，不在 repo 裡，資料是展示資料）。
 - 功能：
   - 註冊（Email 驗證）、登入（cookie）、忘記密碼、改密碼、登出所有裝置、錯 5 次鎖 15 分鐘。正式環境只讓受邀的人註冊（開店邀請信，或店家邀請店員）。
@@ -31,7 +31,7 @@
 ## 雲端
 
 - **正式網站已經上線**（2026-12-14 台北 23:47）：https://lineconsole.protogonosstudio.com 。平台管理員帳號用預算警示信箱，密碼在 SSM `/protogonos/lineconsole/prod/Seed/AdminPassword`。
-- 第一次上線卡了約 45 分鐘：主機的權限一開始讀不到 SSM 參數（`ssm:GetParameter…` 被拒），程式一啟動就停；權限補上後正常。寄信還在 SES 沙盒，只能寄給驗證過的信箱。
+- 第一次上線卡了約 45 分鐘：主機的權限一開始讀不到 SSM 參數（`ssm:GetParameter…` 被拒），程式一啟動就停；權限補上後正常。寄信還在 SES 試用模式，只能寄給驗證過的信箱；內部測試用後台顯示的邀請連結自己用 LINE 傳就好，不用等申請。忘記密碼信在申請通過前寄不出去。
 - 藍圖在 `DHoper/protogonos-infra` 分支 `infra/lineconsole`：共用主機 EC2 t4g.small，PostgreSQL 裝在上面、每天備份到 S3；加上 CloudFront、ECR、S3（推播圖片，經 `/media/*`）、SES，約 US$22–23/月。
   - **這個分支只存在目前這個雲端工作環境裡，沒推上 GitHub**（推上去就會開始建、開始花錢）。工作環境過一陣子會被回收，回收後要重做一次（內容都記在 DEPLOY.md 和這裡，重做不難）。
   - M9 沒有改藍圖：AI 金鑰由使用者自己在 SSM 建 `LineConsole/Ai/DeepSeek/ApiKey`（[DEPLOY.md](DEPLOY.md) 第 7 步），主機本來就能讀 `/protogonos/lineconsole/prod/*` 底下的參數。

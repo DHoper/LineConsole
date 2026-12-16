@@ -6,10 +6,11 @@ using LineConsole.Application.Common.Interfaces;
 using LineConsole.Application.Common.Models;
 using LineConsole.Application.Workspaces;
 using LineConsole.Domain.Entities;
-using LineConsole.Infrastructure.Data;
 using LineConsole.Infrastructure.Data.EfEntities.Saas;
+using LineConsole.Infrastructure.Data;
 using LineConsole.Infrastructure.Email;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace LineConsole.Infrastructure.Workspaces;
 
@@ -33,10 +34,12 @@ public sealed class WorkspaceService : IWorkspaceService, IWorkspaceProvisioning
     private readonly IEmailSender _email;
     private readonly IPublicUrl _url;
     private readonly TimeProvider _time;
+    private readonly ILogger<WorkspaceService> _logger;
 
     public WorkspaceService(ApplicationDbContext db, ICurrentWorkspace current, ICurrentUser user, IAuditLog audit,
-        IEmailSender email, IPublicUrl url, TimeProvider time)
+        IEmailSender email, IPublicUrl url, TimeProvider time, ILogger<WorkspaceService> logger)
     {
+        _logger = logger;
         _db = db;
         _current = current;
         _user = user;
@@ -167,11 +170,12 @@ public sealed class WorkspaceService : IWorkspaceService, IWorkspaceProvisioning
 
         var ws = await _db.Workspaces.AsNoTracking().FirstAsync(w => w.Id == ctx.WorkspaceId, ct);
         var inviter = await _db.UserProfiles.AsNoTracking().Where(p => p.Id == ctx.UserProfileId).Select(p => p.DisplayName).FirstAsync(ct);
-        await _email.SendAsync(EmailTemplates.Invitation(email, ws.Name, string.IsNullOrWhiteSpace(inviter) ? "你的同事" : inviter,
-            input.Role.DisplayName(), _url.Combine($"invite/{token}")), ct);
+        var link = _url.Combine($"invite/{token}");
+        var sent = await _email.TrySendAsync(EmailTemplates.Invitation(email, ws.Name, string.IsNullOrWhiteSpace(inviter) ? "你的同事" : inviter,
+            input.Role.DisplayName(), link), _logger, ct);
 
         await _audit.WriteAsync(ctx.WorkspaceId, AuditActions.MemberInvited, email, input.Role.DisplayName(), ct);
-        return new InvitationView(invitation.Id, email, invitation.Role, invitation.CreatedAt, invitation.ExpiresAt, inviter);
+        return new InvitationView(invitation.Id, email, invitation.Role, invitation.CreatedAt, invitation.ExpiresAt, inviter, link, sent);
     }
 
     public async Task RevokeInvitationAsync(Guid invitationId, CancellationToken ct = default)

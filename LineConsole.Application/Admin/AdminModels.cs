@@ -1,7 +1,12 @@
 namespace LineConsole.Application.Admin;
 
-/// <summary>開店邀請。Status：pending 等對方註冊／accepted 已註冊／expired 過期／revoked 已取消</summary>
-public record PlatformInvitationView(Guid Id, string Email, string? Note, string Status, DateTime CreatedAt, DateTime ExpiresAt, DateTime? AcceptedAt);
+/// <summary>
+/// 開店邀請。Status：pending 等對方註冊／accepted 已註冊／expired 過期／revoked 已取消。
+/// Link、EmailSent 只有剛建立時有：連結只看得到這一次（資料庫只存雜湊），可以自己用 LINE 傳給對方；
+/// EmailSent=false 表示信沒寄出去（例如 AWS 寄信還在試用模式，只能寄給驗證過的信箱）。
+/// </summary>
+public record PlatformInvitationView(Guid Id, string Email, string? Note, string Status, DateTime CreatedAt, DateTime ExpiresAt, DateTime? AcceptedAt,
+    string? Link = null, bool? EmailSent = null);
 
 public record CreatePlatformInvitationInput(string Email, string? Note);
 

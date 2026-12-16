@@ -132,9 +132,10 @@ public sealed class PlatformAdminService : IPlatformAdminService
         _db.PlatformInvitations.Add(invitation);
         await _db.SaveChangesAsync(ct);
 
-        await _email.SendAsync(EmailTemplates.PlatformInvitation(email, _url.Combine($"auth/register?signup={Uri.EscapeDataString(token)}")), ct);
-        _logger.LogInformation("平台管理員 {Admin} 寄出開店邀請給 {Email}", admin.Email, email);
-        return ToView(invitation);
+        var link = _url.Combine($"auth/register?signup={Uri.EscapeDataString(token)}");
+        var sent = await _email.TrySendAsync(EmailTemplates.PlatformInvitation(email, link), _logger, ct);
+        _logger.LogInformation("平台管理員 {Admin} 建立開店邀請給 {Email}（信{Sent}）", admin.Email, email, sent ? "已寄出" : "沒寄出");
+        return ToView(invitation) with { Link = link, EmailSent = sent };
     }
 
     public async Task RevokeInvitationAsync(Guid id, CancellationToken ct = default)

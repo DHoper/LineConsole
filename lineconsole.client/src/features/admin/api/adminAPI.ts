@@ -14,6 +14,9 @@ export interface PlatformInvitation {
     createdAt: string;
     expiresAt: string;
     acceptedAt: string | null;
+    /** 只有剛建立時有：邀請連結（可以自己用 LINE 傳）、信有沒有寄出 */
+    link?: string | null;
+    emailSent?: boolean | null;
 }
 
 /** 店家列表的一列：只有數量，看不到好友、訊息內容 */
@@ -78,7 +81,7 @@ export const useAdminWorkspaces = () => useQuery({ queryKey: [...KEY, 'workspace
 export const useAdminUsers = () => useQuery({ queryKey: [...KEY, 'users'], queryFn: adminAPI.users, select: (r) => r.data ?? [] });
 
 /** 後台的任何變更：後台資料全部重抓（量很小） */
-function useAdminMutation<T>(fn: (input: T) => Promise<unknown>) {
+function useAdminMutation<T, R>(fn: (input: T) => Promise<R>) {
     const qc = useQueryClient();
     return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: KEY }) });
 }

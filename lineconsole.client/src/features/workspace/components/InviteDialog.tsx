@@ -2,17 +2,19 @@ import { Alert, Button, Flex, Form, Input, Modal, Select } from 'antd';
 import { UserPlus } from 'lucide-react';
 import { useState } from 'react';
 
+import InviteLinkResult from '@/components/InviteLinkResult';
 import { useAuth } from '@/features/auth/stores/useAuth';
 import type { WorkspaceRole } from '@/features/auth/types';
 import { toast } from '@/libs/ui/toast';
 
-import { useInvite } from '../api/workspaceAPI';
+import { type Invitation, useInvite } from '../api/workspaceAPI';
 
 /** 邀請成員：寄一封邀請信，對方 7 天內點連結加入（沒帳號的直接註冊） */
 export default function InviteDialog() {
     const [open, setOpen] = useState(false);
     const [email, setEmail] = useState('');
     const [role, setRole] = useState<WorkspaceRole>('Member');
+    const [created, setCreated] = useState<Invitation | null>(null);
     const invite = useInvite();
     const { role: myRole } = useAuth();
 
@@ -24,11 +26,10 @@ export default function InviteDialog() {
         invite.mutate(
             { email: email.trim(), role },
             {
-                onSuccess: () => {
-                    toast.success(`邀請信已寄給 ${email.trim()}`);
+                onSuccess: (res) => {
+                    setCreated(res.data ?? null);
                     setEmail('');
                     setRole('Member');
-                    setOpen(false);
                 },
             },
         );
@@ -41,27 +42,45 @@ export default function InviteDialog() {
 
     return (
         <>
-            <Button type="primary" icon={<UserPlus size={16} />} onClick={() => setOpen(true)}>
+            <Button
+                type="primary"
+                icon={<UserPlus size={16} />}
+                onClick={() => {
+                    setCreated(null);
+                    setOpen(true);
+                }}
+            >
                 邀請成員
             </Button>
             <Modal open={open} title="邀請成員" onCancel={() => setOpen(false)} footer={null} destroyOnHidden>
-                <Form layout="vertical" onFinish={submit} requiredMark={false} className="pt-2">
-                    <Form.Item label="Email" htmlFor="invite-email">
-                        <Input id="invite-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="staff@example.com" />
-                    </Form.Item>
-                    <Form.Item label="角色" htmlFor="invite-role">
-                        <Select id="invite-role" value={role} onChange={(v) => setRole(v as WorkspaceRole)} options={roleOptions} />
-                    </Form.Item>
-                    <Alert type="info" showIcon className="mb-4" title="對方會收到邀請信，7 天內點連結加入；還沒有帳號的人可以直接註冊。" />
-                    <Flex justify="end" gap={8} wrap>
-                        <Button htmlType="button" onClick={() => setOpen(false)} autoInsertSpace={false}>
+                {created?.link ? (
+                    <div className="space-y-4 pt-2">
+                        <InviteLinkResult email={created.email} link={created.link} emailSent={created.emailSent} />
+                        <Flex justify="end">
+                            <Button type="primary" onClick={() => setOpen(false)} autoInsertSpace={false}>
+                                完成
+                            </Button>
+                        </Flex>
+                    </div>
+                ) : (
+                    <Form layout="vertical" onFinish={submit} requiredMark={false} className="pt-2">
+                        <Form.Item label="Email" htmlFor="invite-email">
+                            <Input id="invite-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="staff@example.com" />
+                        </Form.Item>
+                        <Form.Item label="角色" htmlFor="invite-role">
+                            <Select id="invite-role" value={role} onChange={(v) => setRole(v as WorkspaceRole)} options={roleOptions} />
+                        </Form.Item>
+                        <Alert type="info" showIcon className="mb-4" title="對方會收到邀請信，畫面也會給你一條連結可以用 LINE 傳給對方。7 天內點連結加入；還沒有帳號的人可以直接註冊。" />
+                        <Flex justify="end" gap={8} wrap>
+                            <Button htmlType="button" onClick={() => setOpen(false)} autoInsertSpace={false}>
                             取消
-                        </Button>
-                        <Button type="primary" htmlType="submit" loading={invite.isPending}>
-                            {invite.isPending ? '寄送中...' : '寄出邀請'}
-                        </Button>
-                    </Flex>
-                </Form>
+                            </Button>
+                            <Button type="primary" htmlType="submit" loading={invite.isPending}>
+                                {invite.isPending ? '寄送中...' : '寄出邀請'}
+                            </Button>
+                        </Flex>
+                    </Form>
+                )}
             </Modal>
         </>
     );
